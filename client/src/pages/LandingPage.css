@@ -38,3 +38,49 @@
   .lp-story-visual .lp-compose { margin: 0 12px 10px; padding: 8px 10px; }
   .lp-story-visual .lp-invite { padding: 8px; margin-bottom: 8px; }
 }
+
+/* =========================================
+   AETHERCHAT — CUSTOM LANDING PAGE SCROLLBAR
+   ========================================= */
+
+html:has(.lp) {
+  scrollbar-width: thin;
+  scrollbar-color: #343e5c #090d16;
+}
+
+/* Chrome, Edge and Safari */
+html:has(.lp)::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+/* Scrollbar track */
+html:has(.lp)::-webkit-scrollbar-track {
+  background: #090d16;
+}
+
+/* Scrollbar thumb */
+html:has(.lp)::-webkit-scrollbar-thumb {
+  background: #343e5c;
+  border-radius: 20px;
+}
+
+/* Hover effect */
+html:has(.lp)::-webkit-scrollbar-thumb:hover {
+  background: #7585ed;
+}
+
+/* Active scrolling */
+html:has(.lp)::-webkit-scrollbar-thumb:active {
+  background: #9295f5;
+}
+
+/* Remove scrollbar arrows */
+html:has(.lp)::-webkit-scrollbar-button {
+  display: none;
+}
+
+/* Scrollbar corner */
+html:has(.lp)::-webkit-scrollbar-corner {
+  background: #090d16;
+}
