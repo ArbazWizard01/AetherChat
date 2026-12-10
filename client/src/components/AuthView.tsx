@@ -17,9 +17,9 @@ import {
 const { Text } = Typography;
 type AuthMode = "login" | "register";
 
-export const AuthView: React.FC = () => {
+export const AuthView: React.FC<{ initialMode?: AuthMode }> = ({ initialMode = "login" }) => {
   const { login } = useAuth();
-  const [activeTab, setActiveTab] = useState<AuthMode>("login");
+  const [activeTab, setActiveTab] = useState<AuthMode>(initialMode);
   const [loading, setLoading] = useState(false);
   const [form] = StyledForm.useForm();
 

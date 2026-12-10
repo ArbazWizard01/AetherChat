@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import styled from "styled-components";
 import {
   BrowserRouter,
@@ -67,7 +68,6 @@ function ChatLayout() {
 
   const locationState = (location.state as ActiveChatDetails) || {};
 
-
   const handleSelectChat = (
     id: string | null,
     name: string,
@@ -89,8 +89,15 @@ function ChatLayout() {
         <SidebarView
           selectedChatId={conversationId || ""}
           onSelectChat={handleSelectChat}
-          onResolveChat={!locationState.name && conversationId ? (name, isGroup) =>
-            navigate(location.pathname, { replace: true, state: { name, isGroup } }) : undefined}
+          onResolveChat={
+            !locationState.name && conversationId
+              ? (name, isGroup) =>
+                  navigate(location.pathname, {
+                    replace: true,
+                    state: { name, isGroup },
+                  })
+              : undefined
+          }
           onOpenProfile={() => navigate("/profile")}
         />
       </SidebarWrapper>
@@ -139,21 +146,50 @@ function ProfileRoute() {
   );
 }
 
+const LandingPage = lazy(() => import("../LandingPage.js"));
+
 function App() {
   const { token } = useAuth();
 
-  if (!token) {
-    return <AuthView />;
-  }
-
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/chat" element={<ChatLayout />} />
-        <Route path="/chat/:conversationId" element={<ChatLayout />} />
-        <Route path="/profile" element={<ProfileRoute />} />
-        <Route path="*" element={<Navigate to="/chat" replace />} />
-      </Routes>
+      <Suspense
+        fallback={
+          <div
+            style={{ background: "#070a12", minHeight: "100vh" }}
+            role="status"
+            aria-label="Loading page"
+          />
+        }
+      >
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route
+            path="/login"
+            element={token ? <Navigate to="/chat" replace /> : <AuthView />}
+          />
+          <Route
+            path="/register"
+            element={
+              token ? (
+                <Navigate to="/chat" replace />
+              ) : (
+                <AuthView initialMode="register" />
+              )
+            }
+          />
+          <Route path="/chat" element={token ? <ChatLayout /> : <AuthView />} />
+          <Route path="/chat/:conversationId" element={<ChatLayout />} />
+          <Route
+            path="/profile"
+            element={token ? <ProfileRoute /> : <AuthView />}
+          />
+          <Route
+            path="*"
+            element={<Navigate to={token ? "/chat" : "/"} replace />}
+          />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }
