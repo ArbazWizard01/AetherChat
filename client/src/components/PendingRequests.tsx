@@ -1,3 +1,4 @@
+import { useSocket } from "../context/SocketContext";
 import { API_BASE_URL } from "../config/api";
 import React, { useState, useEffect, useCallback } from "react";
 import axios from "axios";
@@ -70,9 +71,15 @@ export const PendingRequests: React.FC<PendingRequestsProps> = ({
     }
   }, []);
 
+  const { socket } = useSocket();
   useEffect(() => {
-    fetchRequests();
-  }, [fetchRequests]);
+    void fetchRequests();
+    const refresh = (event: MessageEvent) => {
+      if (JSON.parse(event.data).type.startsWith("FRIEND_REQUEST_")) void fetchRequests();
+    };
+    socket?.addEventListener("message", refresh);
+    return () => socket?.removeEventListener("message", refresh);
+  }, [fetchRequests, socket]);
 
   const handleAccept = async (requestId: string) => {
     setActionLoadingIds((prev) => ({ ...prev, [requestId]: true }));

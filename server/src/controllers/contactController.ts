@@ -102,7 +102,12 @@ export const sendRequest = async (req: AuthenticatedRequest, res: Response) => {
         isBot: true,
       });
     }
-    const existingRequest = await prisma.contactRequest.findFirst({
+    const request = await prisma.$transaction(async tx => {
+    const pair = [String(senderId), String(receiverId)].sort().join(":");
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${pair}, 0))::text`;
+    const existingChat = await tx.conversation.findFirst({ where: { isGroup: false, AND: [{ members: { some: { userId: String(senderId) } } }, { members: { some: { userId: String(receiverId) } } }] } });
+    if (existingChat) return null;
+    const existingRequest = await tx.contactRequest.findFirst({
       where: {
         OR: [
           { senderId: String(senderId), receiverId: String(receiverId) },
@@ -112,12 +117,10 @@ export const sendRequest = async (req: AuthenticatedRequest, res: Response) => {
     });
 
     if (existingRequest) {
-      return res
-        .status(400)
-        .json({ error: "A contact request already exists or is pending." });
+      return null;
     }
 
-    const request = await prisma.contactRequest.create({
+    const created = await tx.contactRequest.create({
       data: {
         senderId: String(senderId),
         receiverId: String(receiverId),
@@ -125,6 +128,10 @@ export const sendRequest = async (req: AuthenticatedRequest, res: Response) => {
       },
     });
 
+    await publish({ type: "FRIEND_REQUEST_RECEIVED", userIds: [String(senderId), String(receiverId)], receiverId: String(receiverId), requestId: created.id }, tx);
+    return created;
+    });
+    if (!request) return res.status(409).json({ error: "Already connected or request pending." });
     return res.status(201).json({
       message: "Contact request sent successfully.",
       request,
@@ -221,15 +228,16 @@ export const respondToRequest = async (
       where: { id: String(requestId) },
     });
 
-    if (!contactReq || contactReq.receiverId !== String(currentUserId)) {
+    if (!contactReq || (contactReq.receiverId !== String(currentUserId) && !(action === "DECLINE" && contactReq.senderId === String(currentUserId)))) {
       return res
         .status(404)
         .json({ error: "Request not found or unauthorized." });
     }
 
     if (action === "DECLINE") {
-      await prisma.contactRequest.delete({
-        where: { id: String(requestId) },
+      await prisma.$transaction(async tx => {
+        await tx.contactRequest.delete({ where: { id: String(requestId) } });
+        await publish({ type: "FRIEND_REQUEST_REJECTED", userIds: [contactReq.senderId, contactReq.receiverId], receiverId: contactReq.receiverId, requestId }, tx);
       });
       return res.json({ message: "Contact request declined." });
     }
@@ -257,6 +265,7 @@ export const respondToRequest = async (
           where: { id: String(requestId) },
         });
 
+        await publish({ type: "FRIEND_REQUEST_ACCEPTED", userIds: [contactReq.senderId, contactReq.receiverId], receiverId: contactReq.receiverId, requestId }, tx);
         await publish({ type: "CONVERSATIONS_CHANGED", conversationId: newConversation.id }, tx);
         return newConversation;
       });

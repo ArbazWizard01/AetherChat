@@ -1,3 +1,6 @@
+import EmojiPicker from "emoji-picker-react";
+import type { TextAreaRef } from "antd/es/input/TextArea";
+import { Button } from "antd";
 import { API_BASE_URL } from "../config/api";
 import React, { useState, useEffect, useRef, useLayoutEffect } from "react";
 import axios from "axios";
@@ -157,6 +160,15 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const { user } = useAuth();
   const { socket, sendMessage } = useSocket();
 
+  const composerRef = useRef<TextAreaRef>(null);
+  const selection = useRef({ start: 0, end: 0 });
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  useEffect(() => {
+    if (!emojiOpen) return;
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") { setEmojiOpen(false); composerRef.current?.focus(); } };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [emojiOpen]);
   const [typedText, setTypedText] = useState("");
   const [messages, setMessages] = useState<StreamMessage[]>([]);
   const [typingUser, setTypingUser] = useState<string | null>(null);
@@ -507,6 +519,9 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         if (dataPacket.payload?.conversationId !== conversationId) return;
 
         switch (dataPacket.type) {
+          case "CONVERSATIONS_CHANGED":
+            loadInitialData();
+            break;
           case "MESSAGE_ERROR":
           case "SECURITY_ALERT":
             setMessages(prev => prev.map(m => m.id === dataPacket.payload.clientMsgId ? { ...m, status: "FAILED" } : m));
@@ -771,7 +786,10 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   };
 
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const newText = e.target.value;
+    updateDraft(e.target.value);
+  };
+
+  const updateDraft = (newText: string) => {
     setTypedText(newText);
     setShowMentionDropdown(getMentionQuery(newText) !== null);
 
@@ -1190,7 +1208,24 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           </MentionDropdown>
         )}
 
+        <Popover trigger="click" placement="topLeft" open={emojiOpen} onOpenChange={setEmojiOpen}
+          content={<EmojiPicker theme="auto" emojiStyle="native" suggestedEmojisMode="recent"
+            width="min(350px, calc(100vw - 32px))" height={400}
+            onEmojiClick={({ emoji }) => {
+              const { start, end } = selection.current;
+              updateDraft(typedText.slice(0, start) + emoji + typedText.slice(end));
+              const cursor = start + emoji.length;
+              selection.current = { start: cursor, end: cursor };
+              requestAnimationFrame(() => {
+                composerRef.current?.focus();
+                composerRef.current?.resizableTextArea?.textArea.setSelectionRange(cursor, cursor);
+              });
+            }} />}>
+          <Button aria-label="Choose emoji" icon={<SmileOutlined />} />
+        </Popover>
         <StyledTextArea
+          ref={composerRef}
+          onSelect={(event) => { const input = event.currentTarget; selection.current = { start: input.selectionStart, end: input.selectionEnd }; }}
           placeholder="Type a message or @ to mention someone..."
           value={typedText}
           onChange={handleTextChange}

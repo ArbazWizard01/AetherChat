@@ -1,3 +1,4 @@
+import { useSocket } from "../context/SocketContext";
 import { API_BASE_URL } from "../config/api";
 import React, {
   useState,
@@ -138,6 +139,7 @@ export const GroupInfoDrawer: React.FC<GroupDrawerProps> = ({
 
   const abortControllerRef = useRef<AbortController | null>(null);
 
+  const { socket } = useSocket();
   const fetchGroupDetails = useCallback(async () => {
     if (!conversationId) return;
     setLoading(true);
@@ -191,6 +193,15 @@ export const GroupInfoDrawer: React.FC<GroupDrawerProps> = ({
       setIsEditing(false);
     }
   }, [isOpen, conversationId, fetchGroupDetails]);
+
+  useEffect(() => {
+    const refresh = (event: MessageEvent) => {
+      const packet = JSON.parse(event.data);
+      if (isOpen && packet.type === "CONVERSATIONS_CHANGED" && packet.payload.conversationId === conversationId) void fetchGroupDetails();
+    };
+    socket?.addEventListener("message", refresh);
+    return () => socket?.removeEventListener("message", refresh);
+  }, [socket, isOpen, conversationId, fetchGroupDetails]);
 
   const handleStartEditing = () => {
     if (groupData) {

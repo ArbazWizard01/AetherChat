@@ -18,6 +18,7 @@ export const createSystemMessage = async (
       const sysMsg = await tx.message.create({ data: { conversationId, userId, text, isSystem: true } });
       await tx.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
       await publish({ type: "NEW_MESSAGE", conversationId, messageId: sysMsg.id }, tx);
+      await publish({ type: "CONVERSATIONS_CHANGED", conversationId }, tx);
       return sysMsg;
     });
   } catch (err) {
@@ -377,6 +378,7 @@ export const removeConversationMember = async (
     });
 
     const adminUsername = adminCheck.user?.username || "Admin";
+    await publish({ type: "CONVERSATIONS_CHANGED", userIds: [String(targetUserId)] });
     const removedUsername = targetUser?.username || "a member";
     await createSystemMessage(
       conversationId,

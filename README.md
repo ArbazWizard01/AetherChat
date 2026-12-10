@@ -84,3 +84,16 @@ Browser-control services were unavailable, so interactive browser rendering and 
 PostgreSQL notifications are transient. After a listener failure the server closes its sockets so clients reload persisted history. A disconnect during message submission can leave delivery uncertain until history reloads. The client does not automatically retry submissions. AI responses run within the socket's function lifetime, so a runtime shutdown during generation can interrupt a bot reply. Database connection limits and concurrent-load behavior require deployment testing before broad release.
 
 Changes cover client configuration, auth/socket contexts, chat/sidebar and API-calling components, SPA configuration and endpoint tests. Backend changes cover startup, configuration, controllers, authentication, PostgreSQL coordination, message formatting, optional AI, Prisma schema/configuration, four new migrations, Vercel entrypoint and integration tests. Both environment examples contain placeholders and local defaults. The ignored local client production URL file was updated to the supplied Vercel backend.
+
+
+### Contact notifications, emoji input and AetherBot
+
+Friend requests now publish FRIEND_REQUEST_RECEIVED, FRIEND_REQUEST_ACCEPTED and FRIEND_REQUEST_REJECTED through PostgreSQL NOTIFY. Events target both users by authenticated user ID, including users without a shared conversation. Pending lists and bell counts refresh on events and reconnect. Request creation serializes each user pair to prevent simultaneous reciprocal requests. Cancellation uses the rejection event.
+
+The composer uses emoji-picker-react with search, recent choices, Unicode categories, skin tones and automatic system theme. Its smileys/people category includes people and body emojis. Selection inserts at the saved textarea selection and preserves mentions and typing notifications.
+
+The production backend currently has no GEMINI_API_KEY variable. In Vercel, open the aetherchat-backend project, Settings, Environment Variables. Add GEMINI_API_KEY as a sensitive Production variable using your Gemini key. Optionally set GEMINI_MODEL to gemini-3.6-flash, then redeploy the backend. Keep these variables exclusively in the backend project. The existing model is listed by Google as stable. [Google models](https://aistudio.google.com/docs/models)
+
+Bot system instructions now support casual English, Hindi and Hinglish, harmless profanity and lighthearted banter with provider safeguards. Requests have a 20-second timeout. Diagnostic logs contain error status/model/category without prompts or keys. Missing configuration, rate limits and provider errors produce user-facing fallback responses. Bot messages are persisted and distributed through PostgreSQL notifications.
+
+Verified locally with two backend processes against an isolated PostgreSQL database, including request arrival, acceptance, reciprocal duplicate rejection, messaging, reconnect, receipts, pins and reactions. Browser-based emoji interaction, mobile layout and real Gemini tone/output still require verification. Vercel needs the API key and a backend redeployment. No schema migration is required for these changes.

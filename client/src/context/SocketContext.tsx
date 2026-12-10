@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { message } from "antd";
 import { WS_BASE_URL } from "../config/api";
 import { useAuth } from "./AuthContext";
 
@@ -17,7 +18,7 @@ interface SocketContextType {
 const SocketContext = createContext<SocketContextType | undefined>(undefined);
 
 export function SocketProvider({ children }: { children: ReactNode }) {
-  const { token, logout } = useAuth();
+  const { token, logout, user } = useAuth();
   const [connection, setConnection] = useState<{ token: string; ws: WebSocket } | null>(null);
   const [lastEvent, setLastEvent] = useState<SocketEvent | null>(null);
   const socket = connection?.token === token ? connection?.ws ?? null : null;
@@ -38,6 +39,10 @@ export function SocketProvider({ children }: { children: ReactNode }) {
           attempts = 0;
           setConnection({ token: token!, ws });
         } else {
+          const payload = packet.payload as { receiverId?: string; requestId?: string } | undefined;
+          if (packet.type === "FRIEND_REQUEST_RECEIVED" && payload && payload.receiverId === user?.id) {
+            message.info({ key: payload.requestId, content: "You received a friend request" });
+          }
           setLastEvent(packet);
         }
       };
@@ -60,7 +65,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       clearTimeout(timer);
       ws.close(1000, "Session ended");
     };
-  }, [token, logout]);
+  }, [token, logout, user?.id]);
 
   const sendMessage = useCallback((type: string, payload: unknown) => {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type, payload }));

@@ -13,6 +13,8 @@ export interface ChatSocket extends WebSocket {
   ready: boolean;
 }
 
+type ContactNotice = { type: "CONVERSATIONS_CHANGED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "FRIEND_REQUEST_REJECTED"; userIds: string[]; requestId?: string; receiverId?: string };
+
 type Notice = {
   type: "NEW_MESSAGE" | "MESSAGES_READ" | "MESSAGES_DELIVERED" | "ONLINE_USERS" |
     "USER_TYPING" | "USER_STOPPED_TYPING" | "CONVERSATIONS_CHANGED" | "MESSAGE_EDITED" | "MESSAGE_UPDATED" | "MESSAGE_DELETED";
@@ -22,7 +24,7 @@ type Notice = {
   clientMsgId?: string;
 };
 
-export async function publish(event: Notice, db: Prisma.TransactionClient = prisma) {
+export async function publish(event: Notice | ContactNotice, db: Prisma.TransactionClient = prisma) {
   // NOTIFY has an 8KB limit. Message bodies and profiles always come from PostgreSQL.
   await db.$queryRaw`SELECT pg_notify('aetherchat_events', ${JSON.stringify(event)})::text`;
 }
@@ -49,9 +51,18 @@ export async function markRead(userId: string, conversationId: string) {
   });
 }
 
-async function dispatch(wss: WebSocketServer, event: Notice) {
+async function dispatch(wss: WebSocketServer, event: Notice | ContactNotice) {
   const sockets = [...wss.clients] as ChatSocket[];
   if (!sockets.some(s => s.ready)) return;
+  if ("userIds" in event) {
+    const { userIds, ...payload } = event;
+    for (const socket of sockets) {
+      if (socket.ready && socket.readyState === WebSocket.OPEN && userIds.includes(socket.userId)) {
+        socket.send(JSON.stringify({ type: event.type, payload }));
+      }
+    }
+    return;
+  }
   const { conversationId, type, userId } = event;
   const members = await prisma.conversationMember.findMany({ where: { conversationId },
     select: { userId: true, user: { select: { username: true, sessions: {

@@ -149,7 +149,7 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
   useEffect(() => {
     if (!socket) return;
     const refresh = (event: MessageEvent) => {
-      if (["NEW_MESSAGE", "ONLINE_USERS", "MESSAGES_READ", "MESSAGES_DELIVERED", "CONVERSATIONS_CHANGED"].includes(JSON.parse(event.data).type)) {
+      if (["NEW_MESSAGE", "ONLINE_USERS", "MESSAGES_READ", "MESSAGES_DELIVERED", "CONVERSATIONS_CHANGED", "MESSAGE_EDITED", "MESSAGE_DELETED", "MESSAGE_UPDATED", "FRIEND_REQUEST_ACCEPTED"].includes(JSON.parse(event.data).type)) {
         void fetchConversations();
       }
     };
@@ -169,6 +169,14 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
       console.error("Failed to fetch pending requests count.", err);
     }
   }, []);
+
+  useEffect(() => {
+    const refresh = (event: MessageEvent) => {
+      if (JSON.parse(event.data).type.startsWith("FRIEND_REQUEST_")) void fetchPendingCount();
+    };
+    socket?.addEventListener("message", refresh);
+    return () => socket?.removeEventListener("message", refresh);
+  }, [socket, fetchPendingCount]);
 
   useEffect(() => {
     setLoading(true);

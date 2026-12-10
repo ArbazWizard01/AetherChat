@@ -12,9 +12,10 @@ async function botReply(conversationId: string, messageId: string, text: string,
   if (!direct && replyAuthor !== botId && !/@aetherbot/i.test(text)) return;
   await publish({ type: "USER_TYPING", conversationId, userId: botId });
   try {
-    const answer = await generateAetherResponse(conversationId, text).catch(() =>
-      "AetherBot could not reach Gemini. Please try again later.");
+    const answer = await generateAetherResponse(conversationId, text);
     await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "Message" WHERE id = ${messageId} FOR UPDATE`;
+      if (await tx.message.findFirst({ where: { replyToId: messageId, userId: botId } })) return;
       const msg = await tx.message.create({ data: { conversationId, text: answer, userId: botId, replyToId: messageId, status: "READ" } });
       await tx.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
       await publish({ type: "NEW_MESSAGE", conversationId, messageId: msg.id }, tx);

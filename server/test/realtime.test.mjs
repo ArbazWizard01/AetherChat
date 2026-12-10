@@ -69,10 +69,26 @@ test("two instances share contacts, presence, receipts and persisted chat histor
   assert.equal(response.statusCode, 403);
   response.resume();
   assert.ok((await request(a, "/contacts/search?q=" + bob.username, { token: alice.token })).users.some(u => u.id === bob.id));
+  const contactA = await connect(a, alice.token);
+  const contactB = await connect(b, bob.token);
   await request(a, "/contacts/requests/send", { token: alice.token, body: { receiverId: bob.id }, status: 201 });
+  await contactB.wait("FRIEND_REQUEST_RECEIVED");
+  await request(b, "/contacts/requests/send", { token: bob.token, body: { receiverId: alice.id }, status: 409 });
   const pending = await request(b, "/contacts/pending", { token: bob.token });
   const { conversationId } = await request(b, "/contacts/requests/respond", {
     token: bob.token, body: { requestId: pending.incoming[0].id, action: "ACCEPT" } });
+  await contactA.wait("FRIEND_REQUEST_ACCEPTED");
+  await contactB.wait("FRIEND_REQUEST_ACCEPTED");
+  const contactC = await connect(b, cara.token);
+  await request(a, "/contacts/requests/send", { token: alice.token, body: { receiverId: cara.id }, status: 201 });
+  const invite = await contactC.wait("FRIEND_REQUEST_RECEIVED");
+  await request(b, "/contacts/requests/respond", { token: cara.token, body: { requestId: invite.requestId, action: "DECLINE" } });
+  await contactA.wait("FRIEND_REQUEST_REJECTED");
+  await contactC.wait("FRIEND_REQUEST_REJECTED");
+  contactC.ws.close();
+  contactA.ws.close(); contactB.ws.close();
+  await Promise.all([once(contactA.ws, "close"), once(contactB.ws, "close")]);
+  await delay(100);
   const path = "/conversations/" + conversationId;
   await request(a, path + "/messages", { token: cara.token, status: 403 });
   await request(a, path + "/read", { token: cara.token, method: "PATCH", body: {}, status: 403 });
@@ -102,8 +118,8 @@ test("two instances share contacts, presence, receipts and persisted chat histor
   sender.send("JOIN_ROOM", { conversationId: group });
   third.send("JOIN_ROOM", { conversationId: group });
   await sender.wait("MESSAGES_READ", e => e.conversationId === group && e.userId === cara.id);
-  sender.send("SEND_MESSAGE", { conversationId: group, text: "group hello" });
-  for (const client of [peer, third]) assert.equal((await client.wait("NEW_MESSAGE", e => e.text === "group hello")).conversationId, group);
+  sender.send("SEND_MESSAGE", { conversationId: group, text: "group hello \u{1F600}" });
+  for (const client of [peer, third]) assert.equal((await client.wait("NEW_MESSAGE", e => e.text === "group hello \u{1F600}")).conversationId, group);
   const groupList = await request(b, "/conversations", { token: bob.token });
   assert.ok(groupList.find(item => item.id === group).unreadCount > 0);
   third.send("SEND_MESSAGE", { conversationId: group, text: "@AetherBot hello" });
