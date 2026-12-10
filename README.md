@@ -40,7 +40,7 @@ Set these values in the corresponding project's **Production** environment. Use 
 | Server | `FRONTEND_URL` | `https://aetherchat-amber.vercel.app`, or a comma-separated list of exact HTTPS origins |
 | Server | `JWT_SECRET` | One high-entropy secret shared by all instances. Generate at least 32 random bytes and store the value as a sensitive environment variable. Rotation requires users to sign in again. |
 | Server | `DATABASE_URL` | `postgresql://USER:PASSWORD@ENDPOINT-pooler.REGION.neon.tech/DB?sslmode=verify-full` |
-| Server | `DIRECT_URL` | Direct connection to the **same Neon database and branch**, using its hostname without `-pooler`, with `sslmode=verify-full`. Required when using a pooled runtime URL. |
+| Server | `DIRECT_URL` or `DATABASE_URL_UNPOOLED` | Direct connection to the **same Neon database and branch**, using its hostname without `-pooler`, with `sslmode=verify-full`. Required when using a pooled runtime URL. Neon on Vercel supplies `DATABASE_URL_UNPOOLED`. Both Prisma migrations and the realtime listener resolve `DIRECT_URL`, then `DATABASE_URL_UNPOOLED`, then `DATABASE_URL`. Leave `DIRECT_URL` unset to use the integration-provided value. |
 | Server, optional | `GEMINI_API_KEY`, `GEMINI_MODEL` | Provider API key and a Gemini model ID available to that key. Without a key, bot requests receive an unavailable message and ordinary chat continues. |
 | Persistent Node host | `PORT`, `NODE_ENV` | Host-assigned TCP port and `production`. Local port defaults to `8080`. Vercel owns the listener. |
 

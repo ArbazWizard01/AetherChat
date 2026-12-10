@@ -104,9 +104,9 @@ export function notificationListener(wss: WebSocketServer) {
   return {
     start() {
       if (starting) return starting;
-      const connectionString = process.env.DIRECT_URL || databaseUrl;
+      const connectionString = process.env.DIRECT_URL || process.env.DATABASE_URL_UNPOOLED || databaseUrl;
       if (new URL(connectionString).hostname.split(".")[0].endsWith("-pooler")) {
-        throw new Error("DIRECT_URL requires a direct Neon endpoint for LISTEN");
+        throw new Error("DIRECT_URL or DATABASE_URL_UNPOOLED requires a direct Neon endpoint for LISTEN");
       }
       const client = new pg.Client({ connectionString, connectionTimeoutMillis: 10000 });
       current = client;
