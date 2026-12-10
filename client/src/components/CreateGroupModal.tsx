@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api";
 import React, { useState, useEffect, useCallback } from "react";
 import { Modal, Input, message } from "antd";
 import { UsergroupAddOutlined } from "@ant-design/icons";
@@ -39,7 +40,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
   const fetchUsers = useCallback(async (query: string = "") => {
     try {
       const res = await axios.get(
-        `http://localhost:8080/api/contacts/search?q=${encodeURIComponent(query)}`,
+        `${API_BASE_URL}/contacts/search?q=${encodeURIComponent(query)}`,
         { withCredentials: true },
       );
 
@@ -106,7 +107,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
     setLoading(true);
     try {
       const res = await axios.post(
-        "http://localhost:8080/api/conversations",
+        `${API_BASE_URL}/conversations`,
         {
           name: groupName.trim(),
           description: description.trim(),

@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api";
 import React, { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import {
@@ -73,7 +74,7 @@ export const SearchUserModal: React.FC<SearchUserModalProps> = ({
 
       try {
         const response = await axios.get(
-          `http://localhost:8080/api/contacts/search?query=${encodeURIComponent(
+          `${API_BASE_URL}/contacts/search?query=${encodeURIComponent(
             searchQuery.trim(),
           )}`,
           { withCredentials: true },
@@ -118,7 +119,7 @@ export const SearchUserModal: React.FC<SearchUserModalProps> = ({
 
     try {
       await axios.post(
-        "http://localhost:8080/api/contacts/requests/send",
+        `${API_BASE_URL}/contacts/requests/send`,
         { receiverId: targetUserId },
         { withCredentials: true },
       );

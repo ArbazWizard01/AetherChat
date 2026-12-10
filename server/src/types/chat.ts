@@ -1,13 +1,3 @@
-import { WebSocket } from "ws";
-
-export interface UserSession {
-  userId: string;
-  username: string;
-  conversationId: string;
-}
-
-export type ActiveConnections = Map<WebSocket, UserSession>;
-
 export interface ReplyToPayload {
   id: string;
   user: string;
@@ -15,17 +5,17 @@ export interface ReplyToPayload {
 }
 
 export interface EventPayload {
-  userId: string;
   conversationId: string;
   text?: string;
-  replyTo?: ReplyToPayload | null;
+  replyTo?: { id: string } | null;
 }
 
 export type IncomingEvent =
+  | { type: "LEAVE_ROOM"; payload: { conversationId: string } }
   | { type: "JOIN_ROOM"; payload: Omit<EventPayload, "text" | "replyTo"> }
   | {
       type: "SEND_MESSAGE";
-      payload: Omit<EventPayload, "text"> & { text: string };
+      payload: Omit<EventPayload, "text"> & { text: string; clientMsgId?: string };
     }
   | { type: "TYPING_START"; payload: Omit<EventPayload, "text" | "replyTo"> }
   | { type: "TYPING_STOP"; payload: Omit<EventPayload, "text" | "replyTo"> };

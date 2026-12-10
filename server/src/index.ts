@@ -1,126 +1,118 @@
-import "dotenv/config";
 import express from "express";
-import { createServer } from "http";
+import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import jwt from "jsonwebtoken";
 import cors from "cors";
 import apiRoutes from "./routes/apiRoutes.js";
+import { jwtSecret, origins } from "./lib/config.js";
 import { prisma } from "./lib/prisma.js";
-import {
-  handleMessage,
-  handleDisconnect,
-} from "./controllers/chatController.js";
+import { leaseExpiry, notificationListener, presenceChanged, publish, type ChatSocket } from "./lib/realtime.js";
+import { handleMessage } from "./controllers/chatController.js";
 
-
-export interface AuthenticatedSocket extends WebSocket {
-  userId?: string;
-  username?: string;
-  isAlive?: boolean;
-}
-
-const JWT_SECRET = process.env.JWT_SECRET || "fallback_super_secret_key";
 const app = express();
-
-app.use(
-  cors({
-    origin: "http://localhost:5173",
-    credentials: true,
-  }),
-);
-
+app.disable("x-powered-by");
+app.use(cors({ origin: (origin, done) => done(null, !origin || origins.has(origin)), credentials: true }));
+app.get("/health", (_req, res) => { res.set("Cache-Control", "no-store").json({ status: "ok" }); });
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ limit: "10mb", extended: true }));
 app.use("/api", apiRoutes);
 
 const server = createServer(app);
-const wss = new WebSocketServer({ server });
-
-// MUST attach wss to app so API controllers can access req.app.get("wss")
-app.set("wss", wss);
-
-const heartbeatInterval = setInterval(() => {
-  wss.clients.forEach((ws) => {
-    const socket = ws as AuthenticatedSocket;
-    if (socket.isAlive === false) return socket.terminate();
-    socket.isAlive = false;
-    socket.ping();
-  });
-}, 30000);
-
-wss.on("close", () => clearInterval(heartbeatInterval));
-
-wss.on("connection", async (ws: WebSocket, req) => {
-  const socket = ws as AuthenticatedSocket;
-  socket.isAlive = true;
-
-  socket.on("pong", () => {
-    socket.isAlive = true;
-  });
-
-  try {
-    const requestUrl = new URL(req.url || "", `http://${req.headers.host}`);
-    const token = requestUrl.searchParams.get("token");
-
-    if (!token) {
-      socket.send(JSON.stringify({ error: "Authentication token required." }));
-      socket.close(4001);
-      return;
-    }
-
-    const decoded = jwt.verify(token, JWT_SECRET) as {
-      userId?: string;
-      id?: string;
-      username: string;
-    };
-
-    const targetUserId = decoded.userId || decoded.id;
-
-    if (!targetUserId) {
-      socket.send(JSON.stringify({ error: "Invalid token payload." }));
-      socket.close(4003);
-      return;
-    }
-
-    socket.userId = targetUserId;
-    socket.username = decoded.username;
-
-    await prisma.user
-      .update({
-        where: { id: targetUserId },
-        data: { isOnline: true },
-      })
-      .catch((err) => console.error("Presence update failed:", err));
-
-    socket.on("message", (rawData) => handleMessage(socket, wss, rawData));
-
-    socket.on("close", async () => {
-      const remainingSockets = Array.from(wss.clients).filter((client) => {
-        const activeSocket = client as AuthenticatedSocket;
-        return (
-          activeSocket.userId === targetUserId &&
-          activeSocket.readyState === WebSocket.OPEN
-        );
-      });
-
-      if (remainingSockets.length === 0) {
-        await prisma.user
-          .update({
-            where: { id: targetUserId },
-            data: { isOnline: false, lastSeen: new Date() },
-          })
-          .catch((err) =>
-            console.error("Disconnect presence update failed:", err),
-          );
-      }
-
-      handleDisconnect(socket, wss);
-    });
-  } catch (error) {
-    console.error("Handshake error:", error);
-    socket.close(4003);
+const wss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024, handleProtocols: () => "aetherchat" });
+const listener = notificationListener(wss);
+server.on("upgrade", (req, stream, head) => {
+  if (!origins.has(req.headers.origin) || !["/", "/api/server"].includes(req.url)) {
+    stream.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+    return;
   }
+  wss.handleUpgrade(req, stream, head, ws => wss.emit("connection", ws, req));
 });
 
-server.listen(8080, () => {
-  console.log("🚀 Server running on port 8080");
+async function expireSessions() {
+  const expired = await prisma.$queryRaw<{ userId: string }[]>`
+    DELETE FROM "SocketSession" WHERE "expiresAt" <= CURRENT_TIMESTAMP RETURNING "userId"`;
+  for (const id of new Set(expired.map(row => row.userId))) await presenceChanged(id);
+}
+
+async function heartbeat() {
+  if (!wss.clients.size) return;
+  const ids: string[] = [];
+  for (const ws of wss.clients as Set<ChatSocket>) {
+    if (!ws.ready) continue;
+    if (!ws.alive) { ws.terminate(); continue; }
+    ws.alive = false;
+    ws.ping();
+    ids.push(ws.sessionId);
+  }
+  if (ids.length) await prisma.socketSession.updateMany({ where: { id: { in: ids } }, data: { expiresAt: leaseExpiry() } });
+  await expireSessions();
+}
+const timer = setInterval(() => { void heartbeat().catch(() => {
+  for (const ws of wss.clients) ws.close(1012, "Presence unavailable");
+}); }, 30000);
+timer.unref();
+wss.on("close", () => { clearInterval(timer); listener.stop(); });
+
+wss.on("connection", (socket: ChatSocket, req) => {
+  const [protocol, token] = (req.headers["sec-websocket-protocol"] || "").split(",").map(s => s.trim());
+  let expires: ReturnType<typeof setTimeout>;
+  try {
+    if (protocol !== "aetherchat" || !token) throw new Error();
+    const claims = jwt.verify(token, jwtSecret, { algorithms: ["HS256"] });
+    if (typeof claims === "string" || typeof claims.userId !== "string" || !claims.exp) throw new Error();
+    socket.userId = claims.userId;
+    expires = setTimeout(() => socket.close(4003, "Session expired"), Math.max(1, claims.exp * 1000 - Date.now()));
+  } catch {
+    socket.close(4003, "Invalid session");
+    return;
+  }
+  socket.sessionId = randomUUID();
+  socket.alive = true;
+  socket.on("pong", () => { socket.alive = true; });
+  socket.on("error", () => socket.terminate());
+
+  async function initialize() {
+    await listener.start();
+    await expireSessions();
+    const session = await prisma.socketSession.create({ data: {
+      id: socket.sessionId, userId: socket.userId, expiresAt: leaseExpiry()
+    }, include: { user: { select: { username: true } } } });
+    if (socket.readyState !== WebSocket.OPEN) return;
+    socket.username = session.user.username;
+    socket.ready = true;
+    await presenceChanged(socket.userId);
+    const rooms = await prisma.conversationMember.findMany({ where: { userId: socket.userId }, select: { conversationId: true } });
+    for (const { conversationId } of rooms) {
+      await prisma.$transaction(async tx => {
+        const updated = await tx.message.updateMany({ where: { conversationId, userId: { not: socket.userId }, status: "SENT" }, data: { status: "DELIVERED" } });
+        if (updated.count) await publish({ type: "MESSAGES_DELIVERED", conversationId, userId: socket.userId }, tx);
+      });
+    }
+    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "READY" }));
+  }
+  let pending = initialize().catch(() => { socket.close(1012, "Realtime unavailable"); });
+  socket.on("message", raw => {
+    pending = pending.then(async () => {
+      if (!socket.ready || socket.readyState !== WebSocket.OPEN) return;
+      const event = JSON.parse(raw.toString());
+      try {
+        await handleMessage(socket, event);
+      } catch {
+        const { conversationId, clientMsgId } = event.payload ?? {};
+        socket.send(JSON.stringify({ type: "MESSAGE_ERROR", payload: { conversationId, clientMsgId } }));
+      }
+    }).catch(() => socket.close(1007, "Invalid chat packet"));
+  });
+  socket.on("close", () => {
+    clearTimeout(expires);
+    socket.ready = false;
+    if (!wss.clients.size) listener.stop();
+    void pending.then(async () => {
+      await prisma.socketSession.deleteMany({ where: { id: socket.sessionId } });
+      await presenceChanged(socket.userId);
+    }).catch(() => console.error("Session cleanup deferred to lease expiry"));
+  });
 });
+
+export default server;

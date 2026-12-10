@@ -3,6 +3,7 @@ import { Input, Button, Tabs, Typography, message } from "antd";
 import { UserOutlined, LockOutlined, MailOutlined } from "@ant-design/icons";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext.js";
+import { API_BASE_URL } from "../config/api.js";
 
 import {
   CenteredContainer,
@@ -26,7 +27,7 @@ export const AuthView: React.FC = () => {
     setLoading(true);
     try {
       const endpoint =
-        activeTab === "login" ? "/api/auth/login" : "/api/auth/register";
+        activeTab === "login" ? "/auth/login" : "/auth/register";
 
       const payload =
         activeTab === "login"
@@ -37,10 +38,7 @@ export const AuthView: React.FC = () => {
               password: values.password,
             };
 
-      const response = await axios.post(
-        `http://localhost:8080${endpoint}`,
-        payload,
-      );
+      const response = await axios.post(`${API_BASE_URL}${endpoint}`, payload);
 
       if (activeTab === "login") {
         message.success("Welcome back to AetherChat!");

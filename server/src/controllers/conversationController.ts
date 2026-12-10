@@ -18,6 +18,7 @@ export const getPeerDetails = async (
     const peerMember = await prisma.conversationMember.findFirst({
       where: {
         conversationId,
+        conversation: { members: { some: { userId: currentUserId } } },
         NOT: { userId: currentUserId },
       },
       include: {

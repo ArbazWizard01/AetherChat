@@ -1,4 +1,3 @@
-import { useState } from "react";
 import styled from "styled-components";
 import {
   BrowserRouter,
@@ -68,10 +67,6 @@ function ChatLayout() {
 
   const locationState = (location.state as ActiveChatDetails) || {};
 
-  const [activeChatMeta, setActiveChatMeta] = useState<ActiveChatDetails>({
-    name: locationState.name || "",
-    isGroup: locationState.isGroup || false,
-  });
 
   const handleSelectChat = (
     id: string | null,
@@ -81,13 +76,12 @@ function ChatLayout() {
     if (!id) {
       navigate("/chat");
     } else {
-      setActiveChatMeta({ name, isGroup });
       navigate(`/chat/${id}`, { state: { name, isGroup } });
     }
   };
 
-  const chatName = activeChatMeta.name || locationState.name || "";
-  const isGroupChat = activeChatMeta.isGroup ?? locationState.isGroup ?? false;
+  const chatName = locationState.name || "";
+  const isGroupChat = locationState.isGroup ?? false;
 
   return (
     <AppContainer>
@@ -95,6 +89,8 @@ function ChatLayout() {
         <SidebarView
           selectedChatId={conversationId || ""}
           onSelectChat={handleSelectChat}
+          onResolveChat={!locationState.name && conversationId ? (name, isGroup) =>
+            navigate(location.pathname, { replace: true, state: { name, isGroup } }) : undefined}
           onOpenProfile={() => navigate("/profile")}
         />
       </SidebarWrapper>
@@ -128,12 +124,12 @@ function ProfileRoute() {
       currentUser={{
         id: user?.id || "",
         username: typeof user?.username === "string" ? user.username : "",
-        email: (user as any)?.email || "",
-        avatarUrl: (user as any)?.avatarUrl || "",
-        bio: (user as any)?.bio || "",
-        githubUrl: (user as any)?.githubUrl || "",
-        linkedinUrl: (user as any)?.linkedinUrl || "",
-        websiteUrl: (user as any)?.websiteUrl || "",
+        email: user?.email || "",
+        avatarUrl: user?.avatarUrl || "",
+        bio: user?.bio || "",
+        githubUrl: user?.githubUrl || "",
+        linkedinUrl: user?.linkedinUrl || "",
+        websiteUrl: user?.websiteUrl || "",
       }}
       onBack={() => navigate("/chat")}
       onProfileUpdated={(updatedData) => {

@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api";
 import React, { useState, useEffect, useCallback } from "react";
 import { Badge, Typography, Button, Avatar, Spin, Modal, message } from "antd";
 import {
@@ -12,6 +13,7 @@ import {
   BellOutlined,
 } from "@ant-design/icons";
 import axios from "axios";
+import { useSocket } from "../context/SocketContext";
 import { useAuth } from "../context/AuthContext";
 import { formatTime12Hour, formatSmartDate } from "../utils/dateFormatter";
 
@@ -50,6 +52,7 @@ type ChatTab = "messages" | "groups";
 interface SidebarViewProps {
   selectedChatId: string | null;
   onSelectChat: (id: string | null, name: string, isGroup?: boolean) => void;
+  onResolveChat?: (name: string, isGroup: boolean) => void;
   onOpenProfile: () => void;
 }
 
@@ -111,6 +114,7 @@ const getChatAvatar = (
 export const SidebarView: React.FC<SidebarViewProps> = ({
   selectedChatId,
   onSelectChat,
+  onResolveChat,
   onOpenProfile,
 }) => {
   const { user, logout } = useAuth();
@@ -127,7 +131,7 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
   const fetchConversations = useCallback(async () => {
     try {
       const response = await axios.get(
-        "http://localhost:8080/api/conversations",
+        `${API_BASE_URL}/conversations`,
         { withCredentials: true },
       );
       const data: any[] = response.data || [];
@@ -141,10 +145,22 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
     }
   }, [selectedChatId]);
 
+  const { socket } = useSocket();
+  useEffect(() => {
+    if (!socket) return;
+    const refresh = (event: MessageEvent) => {
+      if (["NEW_MESSAGE", "ONLINE_USERS", "MESSAGES_READ", "MESSAGES_DELIVERED", "CONVERSATIONS_CHANGED"].includes(JSON.parse(event.data).type)) {
+        void fetchConversations();
+      }
+    };
+    socket.addEventListener("message", refresh);
+    return () => socket.removeEventListener("message", refresh);
+  }, [socket, fetchConversations]);
+
   const fetchPendingCount = useCallback(async () => {
     try {
       const response = await axios.get(
-        "http://localhost:8080/api/contacts/pending",
+        `${API_BASE_URL}/contacts/pending`,
         { withCredentials: true },
       );
       const incoming = response.data?.incoming || [];
@@ -159,17 +175,18 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
     Promise.all([fetchConversations(), fetchPendingCount()]).finally(() =>
       setLoading(false),
     );
-  }, [activeTab, fetchConversations, fetchPendingCount]);
+  }, [activeTab, fetchConversations, fetchPendingCount, socket]);
 
   // AUTO-RESET: Clear selection if current user has no access to selectedChatId
   useEffect(() => {
     if (!loading && selectedChatId) {
-      const exists = conversations.some((c) => c.id === selectedChatId);
-      if (!exists) {
+      const selected = conversations.find((c) => c.id === selectedChatId);
+      if (selected) onResolveChat?.(getChatTitle(selected, user?.id), selected.isGroup);
+      else {
         onSelectChat(null, "");
       }
     }
-  }, [conversations, selectedChatId, loading, onSelectChat]);
+  }, [conversations, selectedChatId, loading, onSelectChat, onResolveChat, user?.id]);
 
   const handleSelectChat = async (
     id: string,
@@ -184,7 +201,7 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
 
     try {
       await axios.patch(
-        `http://localhost:8080/api/conversations/${id}/read`,
+        `${API_BASE_URL}/conversations/${id}/read`,
         {},
         { withCredentials: true },
       );
@@ -203,17 +220,17 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
       onOk: async () => {
         try {
           await axios.delete(
-            `http://localhost:8080/api/conversations/${chatId}`,
+            `${API_BASE_URL}/conversations/${chatId}`,
             { withCredentials: true },
           );
           message.success("Chat deleted successfully");
-        } catch (err) {
-          message.info("Chat removed locally");
-        } finally {
+
           setConversations((prev) => prev.filter((c) => c.id !== chatId));
           if (selectedChatId === chatId) {
             onSelectChat(null, "");
           }
+        } catch {
+          message.error("Could not delete this chat");
         }
       },
     });

@@ -7,9 +7,9 @@ client/node_modules/
 
 # Environment secrets
 .env
-server/.env
-client/.env
-client/.env.local
+.env.*
+!.env.example
+.vercel/
 
 # Build outputs & system caches
 server/dist/

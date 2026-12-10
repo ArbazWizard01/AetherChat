@@ -1,7 +1,7 @@
 import type { Response } from "express";
 import { prisma } from "../lib/prisma.js";
 import type { AuthenticatedRequest } from "../middleware/authMiddleware.js";
-import { broadcastToRoom } from "./chatController.js";
+import { publish, markRead } from "../lib/realtime.js";
 
 const getUserId = (req: AuthenticatedRequest): string | undefined => {
   const user = req.user as any;
@@ -12,57 +12,14 @@ export const createSystemMessage = async (
   conversationId: string,
   userId: string,
   text: string,
-  req?: AuthenticatedRequest,
 ) => {
   try {
-    const sysMsg = await prisma.message.create({
-      data: {
-        conversationId,
-        userId,
-        text,
-        isSystem: true,
-      },
-      include: {
-        user: {
-          select: {
-            id: true,
-            username: true,
-            avatarUrl: true,
-          },
-        },
-      },
+    return await prisma.$transaction(async tx => {
+      const sysMsg = await tx.message.create({ data: { conversationId, userId, text, isSystem: true } });
+      await tx.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
+      await publish({ type: "NEW_MESSAGE", conversationId, messageId: sysMsg.id }, tx);
+      return sysMsg;
     });
-
-    await prisma.conversation
-      .update({
-        where: { id: conversationId },
-        data: { updatedAt: new Date() },
-      })
-      .catch((err) => console.error("Failed updating group timestamp:", err));
-
-    const wss = req?.app?.get("wss");
-
-    if (wss) {
-      const outboundPayload = JSON.stringify({
-        type: "NEW_MESSAGE",
-        payload: {
-          id: sysMsg.id,
-          userId: sysMsg.userId,
-          user: sysMsg.user?.username || "System",
-          conversationId: sysMsg.conversationId,
-          text: sysMsg.text,
-          status: sysMsg.status,
-          timeStamp: sysMsg.createdAt,
-          createdAt: sysMsg.createdAt,
-          isSystem: true,
-          type: "SYSTEM",
-        },
-      });
-
-      broadcastToRoom(wss, conversationId, outboundPayload);
-    }
-
-    return sysMsg;
   } catch (err) {
     console.error("Error creating system message:", err);
   }
@@ -165,7 +122,6 @@ export const createConversation = async (
         newChat.id,
         String(creatorId),
         `${creatorUser.username || "Admin"} created group "${newChat.name}"`,
-        req,
       );
     }
 
@@ -191,7 +147,7 @@ export const createConversation = async (
   } catch (error: any) {
     console.error("🔥 Detailed Prisma error creating conversation:", error);
     return res.status(500).json({
-      error: error?.message || "Failed to create conversation room.",
+      error: "Failed to create conversation room.",
     });
   }
 };
@@ -280,14 +236,13 @@ export const updateGroupDetails = async (
       String(conversationId),
       String(currentUserId),
       systemMsgText,
-      req,
     );
 
     return res.status(200).json(updatedGroup);
   } catch (error: any) {
     console.error("🔥 Error updating group details:", error);
     return res.status(500).json({
-      error: error?.message || "Failed to update group details.",
+      error: "Failed to update group details.",
     });
   }
 };
@@ -320,22 +275,18 @@ export const addConversationMember = async (
       return res.status(404).json({ error: "Conversation not found." });
     }
 
-    let adminUser: { username: string | null } | null = null;
-    if (conversation.isGroup) {
-      const requesterMembership = await prisma.conversationMember.findUnique({
+    const requesterMembership = await prisma.conversationMember.findUnique({
         where: {
           userId_conversationId: { userId: String(adminId), conversationId },
         },
         include: { user: { select: { username: true } } },
       });
-
-      if (!requesterMembership || !requesterMembership.isAdmin) {
+    if (!requesterMembership || (conversation.isGroup && !requesterMembership.isAdmin)) {
         return res.status(403).json({
           error: "Unauthorized: Only administrators can add members.",
         });
-      }
-      adminUser = requesterMembership.user;
     }
+    const adminUser = requesterMembership.user;
 
     const currentMemberCount = await prisma.conversationMember.count({
       where: { conversationId },
@@ -369,7 +320,6 @@ export const addConversationMember = async (
         conversationId,
         String(adminId),
         `${adminUsername} added ${addedUsername}`,
-        req,
       );
     }
 
@@ -432,7 +382,6 @@ export const removeConversationMember = async (
       conversationId,
       String(adminId),
       `${adminUsername} removed ${removedUsername}`,
-      req,
     );
 
     return res
@@ -492,7 +441,6 @@ export const promoteToAdmin = async (
       conversationId,
       String(adminId),
       `${adminUsername} promoted ${promotedUsername} to group admin`,
-      req,
     );
 
     return res.status(200).json(updatedMember);
@@ -551,7 +499,8 @@ export const getGroupDetails = async (
     const currentMember = conversation.members.find(
       (m) => String(m.userId) === String(userId),
     );
-    const amIAdmin = Boolean(currentMember?.isAdmin);
+    if (!currentMember) return res.status(403).json({ error: "Membership required." });
+    const amIAdmin = Boolean(currentMember.isAdmin);
 
     const adminMember = conversation.members.find((m) => m.isAdmin);
     const adminId = adminMember ? String(adminMember.userId) : undefined;
@@ -628,7 +577,6 @@ export const leaveGroup = async (req: AuthenticatedRequest, res: Response) => {
       conversationId,
       String(currentUserId),
       `${username} left the group`,
-      req,
     );
 
     return res.status(200).json({ message: "Left group successfully." });
@@ -688,12 +636,13 @@ export const getUserConversations = async (
         );
         const peer = peerMember?.user;
         const lastMsg = conv.messages?.[0];
+        const reader = conv.members.find((m: { userId: string }) => m.userId === currentUserId);
 
         const unreadCount = await prisma.message.count({
           where: {
             conversationId: conv.id,
             userId: { not: String(currentUserId) },
-            status: { not: "READ" },
+            ...(reader?.lastReadAt ? { createdAt: { gt: reader.lastReadAt } } : { status: { not: "READ" } }),
           },
         });
 
@@ -796,7 +745,7 @@ export const markAsRead = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const conversationId = (req.params.conversationId ||
       req.body.conversationId) as string;
-    const userId = getUserId(req) || req.body.userId;
+    const userId = getUserId(req);
 
     if (!userId || !conversationId || conversationId === "undefined") {
       return res
@@ -804,20 +753,15 @@ export const markAsRead = async (req: AuthenticatedRequest, res: Response) => {
         .json({ error: "Missing valid conversationId or userId." });
     }
 
-    await prisma.message.updateMany({
-      where: {
-        conversationId: String(conversationId),
-        NOT: { userId: String(userId) },
-        status: { not: "READ" },
-      },
-      data: { status: "READ" },
-    });
+    const member = await prisma.conversationMember.findUnique({ where: { userId_conversationId: { userId, conversationId } } });
+    if (!member) return res.status(403).json({ error: "Membership required." });
+    await markRead(userId, conversationId);
 
     return res.status(200).json({ success: true });
   } catch (error: any) {
     console.error("🔥 Error marking messages as read:", error);
     return res.status(500).json({
-      error: error?.message || "Failed to update read status receipts.",
+      error: "Failed to update read status receipts.",
     });
   }
 };
@@ -855,13 +799,9 @@ export const deleteConversation = async (
         .json({ error: "Access denied. You are not a member of this chat." });
     }
 
-    await prisma.message.deleteMany({
-      where: { conversationId },
-    });
-
-    await prisma.conversationMember.deleteMany({
-      where: { conversationId },
-    });
+    const room = await prisma.conversation.findUnique({ where: { id: conversationId }, select: { isGroup: true } });
+    if (room?.isGroup && !membership.isAdmin) return res.status(403).json({ error: "Group admin required." });
+    // Foreign keys cascade from the conversation in one atomic delete.
 
     await prisma.conversation.delete({
       where: { id: conversationId },

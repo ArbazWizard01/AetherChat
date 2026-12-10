@@ -1,5 +1,6 @@
 import type { Response } from "express";
 import { prisma } from "../lib/prisma.js";
+import { publish } from "../lib/realtime.js";
 import { getOrSeedAetherBot } from "../lib/aiBot.js";
 import type { AuthenticatedRequest } from "../middleware/authMiddleware.js";
 
@@ -24,6 +25,7 @@ export const searchUsers = async (req: AuthenticatedRequest, res: Response) => {
       return res.json({ users: [] });
     }
 
+    await getOrSeedAetherBot();
     const users = await prisma.user.findMany({
       where: {
         NOT: { id: String(currentUserId) },
@@ -255,6 +257,7 @@ export const respondToRequest = async (
           where: { id: String(requestId) },
         });
 
+        await publish({ type: "CONVERSATIONS_CHANGED", conversationId: newConversation.id }, tx);
         return newConversation;
       });
 

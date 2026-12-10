@@ -23,6 +23,7 @@ import {
   getConversationMessages,
   deleteMessage,
   editMessage,
+  updateMessageAction,
 } from "../controllers/messageController.js";
 import {
   searchUsers,
@@ -104,6 +105,8 @@ router.patch(
   authenticateJWT,
   markAsRead,
 );
+router.post("/messages/:messageId/reactions", authenticateJWT, updateMessageAction);
+router.post("/messages/:messageId/pin", authenticateJWT, updateMessageAction);
 router.patch("/messages/:messageId", authenticateJWT, editMessage);
 router.delete("/messages/:messageId", authenticateJWT, deleteMessage);
 

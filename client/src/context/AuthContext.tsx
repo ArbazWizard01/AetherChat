@@ -1,5 +1,6 @@
-import React, { createContext, useState, useContext, useEffect } from "react";
+import React, { createContext, useState, useContext, useEffect, useCallback } from "react";
 import axios from "axios";
+import { API_BASE_URL } from "../config/api";
 
 export interface UserProfile {
   id: string;
@@ -55,6 +56,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [token]);
 
   useEffect(() => {
+    let active = true;
     const fetchFreshUserData = async () => {
       if (!token) {
         setLoading(false);
@@ -62,21 +64,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       }
 
       try {
-        const response = await axios.get("http://localhost:8080/api/auth/me");
+        const response = await axios.get(`${API_BASE_URL}/auth/me`);
         const freshUser = response.data?.user || response.data;
 
-        if (freshUser) {
+        if (active && freshUser) {
           setUser(freshUser);
           localStorage.setItem("chat_user", JSON.stringify(freshUser));
         }
       } catch (error) {
-        console.error("Failed to re-authenticate or fetch profile:", error);
+        if (active && axios.isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0)) {
+          localStorage.removeItem("chat_token");
+          localStorage.removeItem("chat_user");
+          setToken(null);
+          setUser(null);
+        }
       } finally {
         setLoading(false);
       }
     };
 
-    fetchFreshUserData();
+    void fetchFreshUserData();
+    return () => { active = false; };
   }, [token]);
 
   const login = (newToken: string, userProfile: UserProfile) => {
@@ -87,7 +95,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     setUser(userProfile);
   };
 
-  const logout = () => {
+  const logout = useCallback(() => {
     localStorage.removeItem("chat_token");
     localStorage.removeItem("chat_user");
     localStorage.removeItem("activeConversationId");
@@ -95,7 +103,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     delete axios.defaults.headers.common["Authorization"];
     setToken(null);
     setUser(null);
-  };
+  }, []);
 
   const updateUser = (updatedData: Partial<UserProfile>) => {
     setUser((prev) => {
@@ -113,7 +121,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       {children}
     </AuthContext.Provider>
   );
-};
+}
 
 export const useAuth = () => {
   const context = useContext(AuthContext);

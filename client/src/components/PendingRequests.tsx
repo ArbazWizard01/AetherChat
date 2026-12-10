@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api";
 import React, { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { Check, X, Clock, Loader2, Inbox, Send } from "lucide-react";
@@ -56,7 +57,7 @@ export const PendingRequests: React.FC<PendingRequestsProps> = ({
     setLoading(true);
     try {
       const response = await axios.get(
-        "http://localhost:8080/api/contacts/pending",
+        `${API_BASE_URL}/contacts/pending`,
         { withCredentials: true },
       );
 
@@ -77,7 +78,7 @@ export const PendingRequests: React.FC<PendingRequestsProps> = ({
     setActionLoadingIds((prev) => ({ ...prev, [requestId]: true }));
     try {
       await axios.post(
-        "http://localhost:8080/api/contacts/requests/respond",
+        `${API_BASE_URL}/contacts/requests/respond`,
         { requestId, action: "ACCEPT" },
         { withCredentials: true },
       );
@@ -101,7 +102,7 @@ export const PendingRequests: React.FC<PendingRequestsProps> = ({
     setActionLoadingIds((prev) => ({ ...prev, [requestId]: true }));
     try {
       await axios.post(
-        "http://localhost:8080/api/contacts/requests/respond",
+        `${API_BASE_URL}/contacts/requests/respond`,
         { requestId, action: "DECLINE" },
         { withCredentials: true },
       );

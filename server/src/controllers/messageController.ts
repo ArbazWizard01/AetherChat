@@ -1,3 +1,5 @@
+import { formatMessage, messageDetails } from "../lib/message.js";
+import { publish } from "../lib/realtime.js";
 import type { Response } from "express";
 import { prisma } from "../lib/prisma.js";
 import type { AuthenticatedRequest } from "../middleware/authMiddleware.js";
@@ -16,8 +18,10 @@ export const getConversationMessages = async (
     req.body.conversationId) as string;
   const cursor =
     typeof req.query.cursor === "string" ? req.query.cursor : undefined;
-  const limit =
+  const requestedLimit =
     typeof req.query.limit === "string" ? parseInt(req.query.limit, 10) : 20;
+
+  const limit = Number.isFinite(requestedLimit) ? Math.min(100, Math.max(1, requestedLimit)) : 20;
 
   if (!currentUserId) {
     return res.status(401).json({ error: "Identity profile unrecognized." });
@@ -54,27 +58,8 @@ export const getConversationMessages = async (
             skip: 1,
           }
         : {}),
-      orderBy: { createdAt: "desc" },
-      include: {
-        user: {
-          select: {
-            id: true,
-            username: true,
-            avatarUrl: true,
-          },
-        },
-        replyTo: {
-          select: {
-            id: true,
-            text: true,
-            user: {
-              select: {
-                username: true,
-              },
-            },
-          },
-        },
-      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      include: messageDetails,
     });
 
     let hasMore = false;
@@ -82,26 +67,11 @@ export const getConversationMessages = async (
 
     if (fetchedMessages.length > limit) {
       hasMore = true;
-      const extraItem = fetchedMessages.pop();
-      nextCursor = extraItem?.id || null;
+      fetchedMessages.pop();
+      nextCursor = fetchedMessages.at(-1)?.id || null;
     }
 
-    const formattedMessages = fetchedMessages.reverse().map((msg) => ({
-      id: msg.id,
-      userId: msg.userId,
-      user: msg.user.username,
-      avatarUrl: msg.user.avatarUrl,
-      text: msg.text,
-      status: msg.status,
-      timeStamp: msg.createdAt,
-      replyTo: msg.replyTo
-        ? {
-            id: msg.replyTo.id,
-            user: msg.replyTo.user.username,
-            text: msg.replyTo.text,
-          }
-        : null,
-    }));
+    const formattedMessages = fetchedMessages.reverse().map(formatMessage);
 
     return res.json({
       messages: formattedMessages,
@@ -132,8 +102,8 @@ export const deleteMessage = async (
 
     const messageId = String(rawMessageId);
 
-    const messageItem = await prisma.message.findUnique({
-      where: { id: messageId },
+    const messageItem = await prisma.message.findFirst({
+      where: { id: messageId, conversation: { members: { some: { userId } } } },
     });
 
     if (!messageItem) {
@@ -150,6 +120,7 @@ export const deleteMessage = async (
       where: { id: messageId },
     });
 
+    await publish({ type: "MESSAGE_DELETED", conversationId: messageItem.conversationId, messageId });
     return res.status(200).json({ message: "Message deleted successfully." });
   } catch (error) {
     console.error("Failed to delete message:", error);
@@ -179,8 +150,8 @@ export const editMessage = async (req: AuthenticatedRequest, res: Response) => {
 
     const messageId = String(rawMessageId);
 
-    const messageItem = await prisma.message.findUnique({
-      where: { id: messageId },
+    const messageItem = await prisma.message.findFirst({
+      where: { id: messageId, conversation: { members: { some: { userId } } } },
     });
 
     if (!messageItem) {
@@ -197,9 +168,11 @@ export const editMessage = async (req: AuthenticatedRequest, res: Response) => {
       where: { id: messageId },
       data: {
         text: text.trim(),
+        isEdited: true,
       },
     });
 
+    await publish({ type: "MESSAGE_EDITED", conversationId: messageItem.conversationId, messageId });
     return res.status(200).json({
       message: "Message updated successfully.",
       data: updatedMessage,
@@ -211,3 +184,32 @@ export const editMessage = async (req: AuthenticatedRequest, res: Response) => {
       .json({ error: "Internal server error editing message." });
   }
 };
+
+export async function updateMessageAction(req: AuthenticatedRequest, res: Response) {
+  const messageId = String(req.params.messageId);
+  const userId = req.user.userId;
+  const pin = req.path.endsWith("/pin");
+  const { emoji, isPinned } = req.body ?? {};
+  if (pin ? typeof isPinned !== "boolean" : typeof emoji !== "string" || !emoji.trim() || emoji.length > 32) {
+    return res.status(400).json({ error: "Invalid message action." });
+  }
+  const found = await prisma.$transaction(async tx => {
+    // Serialize simultaneous toggles on the same message, including a user's first reaction.
+    const [message] = await tx.$queryRaw<{ conversationId: string }[]>`
+      SELECT m."conversationId" FROM "Message" m JOIN "ConversationMember" cm
+      ON cm."conversationId" = m."conversationId"
+      WHERE m.id = ${messageId} AND cm."userId" = ${userId} FOR UPDATE OF m`;
+    if (!message) return false;
+    if (pin) {
+      await tx.message.update({ where: { id: messageId }, data: { isPinned } });
+    } else {
+      const where = { messageId_userId: { messageId, userId } };
+      const previous = await tx.messageReaction.findUnique({ where });
+      if (previous?.emoji === emoji) await tx.messageReaction.delete({ where });
+      else await tx.messageReaction.upsert({ where, create: { messageId, userId, emoji }, update: { emoji } });
+    }
+    await publish({ type: "MESSAGE_UPDATED", conversationId: message.conversationId, messageId }, tx);
+    return true;
+  });
+  return found ? res.json({ success: true }) : res.status(404).json({ error: "Message not found." });
+}

@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api";
 import React, { useState, useEffect, useRef, useLayoutEffect } from "react";
 import axios from "axios";
 import styled from "styled-components";
@@ -114,6 +115,7 @@ interface GroupSummary {
 }
 
 interface StreamMessage {
+  userId?: string;
   id: string;
   clientMsgId?: string;
   type?: "USER" | "SYSTEM" | "SECURITY_ALERT" | "ALERT";
@@ -278,13 +280,13 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     ) {
       return url;
     }
-    return `http://localhost:8080${url.startsWith("/") ? "" : "/"}${url}`;
+    return `${new URL(API_BASE_URL).origin}${url.startsWith("/") ? "" : "/"}${url}`;
   };
 
   const fetchLatestMessages = () => {
     axios
       .get<MessagesApiResponse>(
-        `http://localhost:8080/api/conversations/${conversationId}/messages?limit=20`,
+        `${API_BASE_URL}/conversations/${conversationId}/messages?limit=20`,
         { withCredentials: true },
       )
       .then((res) => {
@@ -324,7 +326,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
 
     axios
       .get<MessagesApiResponse>(
-        `http://localhost:8080/api/conversations/${conversationId}/messages?limit=20`,
+        `${API_BASE_URL}/conversations/${conversationId}/messages?limit=20`,
         { withCredentials: true },
       )
       .then((res) => {
@@ -350,7 +352,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     if (isGroup) {
       axios
         .get(
-          `http://localhost:8080/api/conversations/${conversationId}/group`,
+          `${API_BASE_URL}/conversations/${conversationId}/group`,
           { withCredentials: true },
         )
         .then((res) => {
@@ -397,7 +399,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         });
     } else {
       axios
-        .get(`http://localhost:8080/api/conversations/${conversationId}/peer`, {
+        .get(`${API_BASE_URL}/conversations/${conversationId}/peer`, {
           withCredentials: true,
         })
         .then((res) => {
@@ -426,6 +428,11 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
 
   useEffect(() => {
     loadInitialData();
+    return () => {
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      isTypingRef.current = false;
+      if (socket?.readyState === WebSocket.OPEN) sendMessage("LEAVE_ROOM", { conversationId });
+    };
   }, [conversationId, conversationName, isGroup, socket]);
 
   const fetchOlderMessages = async () => {
@@ -441,7 +448,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
 
     try {
       const res = await axios.get<MessagesApiResponse>(
-        `http://localhost:8080/api/conversations/${conversationId}/messages?limit=20&cursor=${nextCursor}`,
+        `${API_BASE_URL}/conversations/${conversationId}/messages?limit=20&cursor=${nextCursor}`,
         { withCredentials: true },
       );
 
@@ -497,7 +504,14 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       try {
         const dataPacket = JSON.parse(event.data);
 
+        if (dataPacket.payload?.conversationId !== conversationId) return;
+
         switch (dataPacket.type) {
+          case "MESSAGE_ERROR":
+          case "SECURITY_ALERT":
+            setMessages(prev => prev.map(m => m.id === dataPacket.payload.clientMsgId ? { ...m, status: "FAILED" } : m));
+            antMessage.error(dataPacket.payload.text || "Could not send your message");
+            break;
           case "NEW_MESSAGE":
           case "SYSTEM_MESSAGE":
           case "SYSTEM": {
@@ -525,19 +539,32 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             break;
           }
 
+          case "MESSAGE_UPDATED":
+          case "MESSAGE_EDITED":
+            setMessages(prev => prev.map(m => m.id === dataPacket.payload.id ? dataPacket.payload : m));
+            setPinnedMessage(prev => dataPacket.payload.isPinned ? dataPacket.payload : prev?.id === dataPacket.payload.id ? null : prev);
+            break;
+          case "MESSAGE_DELETED":
+            setPinnedMessage(prev => prev?.id === dataPacket.payload.id ? null : prev);
+            setMessages(prev => prev.filter(m => m.id !== dataPacket.payload.id));
+            break;
+          case "MESSAGES_DELIVERED":
+            setMessages(prev => prev.map(m => m.userId !== dataPacket.payload.userId && m.status === "SENT" ? { ...m, status: "DELIVERED" } : m));
+            break;
+
           case "MESSAGES_READ":
             setMessages((prev) =>
               prev.map((m) =>
-                m.status !== "READ" ? { ...m, status: "READ" } : m,
+                m.userId !== dataPacket.payload.userId && m.status !== "READ" ? { ...m, status: "READ" } : m,
               ),
             );
             break;
 
-          case "USER_TYPING_START":
+          case "USER_TYPING":
             setTypingUser(dataPacket.payload.username);
             break;
 
-          case "USER_TYPING_STOP":
+          case "USER_STOPPED_TYPING":
             setTypingUser(null);
             break;
 
@@ -596,12 +623,14 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
 
     try {
       await axios.post(
-        `http://localhost:8080/api/messages/${messageId}/reactions`,
+        `${API_BASE_URL}/messages/${messageId}/reactions`,
         { emoji },
         { withCredentials: true },
       );
     } catch (err) {
       console.error("Failed to post reaction:", err);
+      antMessage.error("Could not save the change");
+      fetchLatestMessages();
     }
   };
 
@@ -624,12 +653,14 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
 
     try {
       await axios.post(
-        `http://localhost:8080/api/messages/${msg.id}/pin`,
+        `${API_BASE_URL}/messages/${msg.id}/pin`,
         { isPinned: nextPinnedState },
         { withCredentials: true },
       );
     } catch (err) {
       console.error("Failed to toggle pin state:", err);
+      antMessage.error("Could not save the change");
+      fetchLatestMessages();
     }
   };
 
@@ -642,7 +673,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       onOk: async () => {
         try {
           await axios.delete(
-            `http://localhost:8080/api/messages/${messageId}`,
+            `${API_BASE_URL}/messages/${messageId}`,
             { withCredentials: true },
           );
           setMessages((prev) => prev.filter((m) => m.id !== messageId));
@@ -671,7 +702,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       const updatedText = typedText.trim();
       try {
         await axios.patch(
-          `http://localhost:8080/api/messages/${editingMessage.id}`,
+          `${API_BASE_URL}/messages/${editingMessage.id}`,
           { text: updatedText },
           { withCredentials: true },
         );
@@ -693,31 +724,37 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       return;
     }
 
+    if (socket?.readyState !== WebSocket.OPEN) {
+      antMessage.warning("Reconnecting. Your draft is ready to send when the connection returns.");
+      return;
+    }
+    if (new TextEncoder().encode(typedText).length > 100000) {
+      antMessage.warning("Please split this message into smaller parts.");
+      return;
+    }
     const clientMsgId = `temp-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
 
     const newMessagePayload = {
       conversationId,
       text: typedText.trim(),
-      replyTo: currentReply,
+      replyTo: currentReply ? { id: currentReply.id } : undefined,
       clientMsgId,
     };
 
     const optimisticMsg: StreamMessage = {
       id: clientMsgId,
       clientMsgId,
+      userId: user?.id,
       user: user?.username || "Me",
       text: typedText.trim(),
-      status:
-        socket && socket.readyState === WebSocket.OPEN ? "SENT" : "FAILED",
+      status: "SENT",
       timeStamp: new Date().toISOString(),
       replyTo: currentReply,
     };
 
     setMessages((prev) => [...prev, optimisticMsg]);
 
-    if (socket && socket.readyState === WebSocket.OPEN) {
-      sendMessage("SEND_MESSAGE", newMessagePayload);
-    }
+    sendMessage("SEND_MESSAGE", newMessagePayload);
 
     setTypedText("");
     setReplyingTo(null);
@@ -736,6 +773,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const newText = e.target.value;
     setTypedText(newText);
+    setShowMentionDropdown(getMentionQuery(newText) !== null);
 
     if (socket && socket.readyState === WebSocket.OPEN) {
       if (!isTypingRef.current && newText.trim().length > 0) {
@@ -1155,13 +1193,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         <StyledTextArea
           placeholder="Type a message or @ to mention someone..."
           value={typedText}
-          onChange={(e) => {
-            const val = e.target.value;
-            setTypedText(val);
-
-            const query = getMentionQuery(val);
-            setShowMentionDropdown(query !== null);
-          }}
+          onChange={handleTextChange}
           onKeyDown={handleKeyDown}
           autoSize={{ minRows: 1, maxRows: 4 }}
           disabled={isInitialLoading || hasLoadError}
@@ -1214,7 +1246,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             fetchLatestMessages();
             axios
               .get(
-                `http://localhost:8080/api/conversations/${conversationId}/group`,
+                `${API_BASE_URL}/conversations/${conversationId}/group`,
                 { withCredentials: true },
               )
               .then((res) => {

@@ -17,3 +17,70 @@ AetherChat is a full-stack, real-time chat application designed to match the cor
 - **Frontend:** React, TypeScript, Ant Design, Styled Components, Axios
 - **Backend:** Node.js, Express, TypeScript, `ws` (WebSockets), JSON Web Tokens (JWT)
 - **Database & ORM:** PostgreSQL, Prisma ORM
+
+## Production deployment
+
+Use Node.js 24.x and the checked-in npm lockfiles. Create two Vercel projects from this repository. Each project's root directory selects its own `vercel.json`.
+
+| Project | Root | Runtime and build | Public endpoints |
+| --- | --- | --- | --- |
+| Frontend | `client` | Vite, `npm ci`, `npm run build`, output `dist` | `https://aetherchat-amber.vercel.app`, including direct visits to `/chat/:id` and `/profile` |
+| Backend | `server` | Other preset, Node.js Functions with Fluid compute, `npm ci`, `npm run build` | `https://aetherchat-backend.vercel.app/api` for HTTP, `/api/server` for WebSocket upgrades, `/health` for liveness |
+
+The backend function entry is `server/api/server.ts`. It exports the HTTP server that owns both Express and the upgrade handler. The backend's `public` directory is intentionally empty. The Node build output contains backend code and belongs outside the static output directory.
+
+### Environment
+
+Set these values in the corresponding project's **Production** environment. Use separate database credentials and explicitly allowed frontend origins for Preview deployments. Rebuild the frontend after changing a Vite variable. Only the two public endpoint URLs belong in the frontend project.
+
+| Project | Variable | Production format |
+| --- | --- | --- |
+| Client | `VITE_API_URL` | `https://aetherchat-backend.vercel.app/api` |
+| Client | `VITE_WS_URL` | `wss://aetherchat-backend.vercel.app/api/server` |
+| Server | `FRONTEND_URL` | `https://aetherchat-amber.vercel.app`, or a comma-separated list of exact HTTPS origins |
+| Server | `JWT_SECRET` | One high-entropy secret shared by all instances. Generate at least 32 random bytes and store the value as a sensitive environment variable. Rotation requires users to sign in again. |
+| Server | `DATABASE_URL` | `postgresql://USER:PASSWORD@ENDPOINT-pooler.REGION.neon.tech/DB?sslmode=verify-full` |
+| Server | `DIRECT_URL` | Direct connection to the **same Neon database and branch**, using its hostname without `-pooler`, with `sslmode=verify-full`. Required when using a pooled runtime URL. |
+| Server, optional | `GEMINI_API_KEY`, `GEMINI_MODEL` | Provider API key and a Gemini model ID available to that key. Without a key, bot requests receive an unavailable message and ordinary chat continues. |
+| Persistent Node host | `PORT`, `NODE_ENV` | Host-assigned TCP port and `production`. Local port defaults to `8080`. Vercel owns the listener. |
+
+Use the connection details from Neon, including URL-encoded credentials. Prisma uses one adapter per process with a maximum of four pooled connections. Each instance serving sockets also uses one direct connection for PostgreSQL `LISTEN`, which requires a session-bound connection. Size the number of active instances against the database connection budget. [Neon connection pooling](https://neon.com/docs/connect/connection-pooling) and [Prisma 7 connection pools](https://www.prisma.io/docs/orm/v7/prisma-client/setup-and-configuration/databases-connections/connection-pool)
+
+### Database release
+
+1. Create a backup or a Neon branch of the target before applying migrations. Use the branch's URLs for a rehearsal. From `server/`, run `npm ci`, `npx prisma validate` and `npx prisma migrate status`. The install runs `prisma generate`; it can also be rerun explicitly.
+2. Check which historical schema is present. The published `20260622111651_whatsapp_model` migration removes the original message room and username columns. If only the first migration is applied and the original Message table contains rows, stop before deployment and map those legacy rooms and senders to conversations and users on the branch. Replaying that historical migration directly cannot migrate those rows.
+3. If the target previously used `prisma db push` or was provisioned manually, compare its actual tables, enum types, columns, indexes and foreign keys to each migration boundary. A database already matching the original app schema can baseline through `20261210000000_chat_schema` after verification. Mark **only** verified, already-present migrations with `npx prisma migrate resolve --applied <migration_directory_name>`. A partial match needs a reviewed reconciliation on the branch first. Migration status alone cannot detect schema drift.
+4. For an empty database or a verified matching migration history, run the following from `server/` against the rehearsal branch, then repeat on the target for the release. Keep migration deployment separate from builds so preview builds cannot migrate production.
+
+```sh
+npx prisma migrate deploy
+npx prisma migrate status
+npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+npm run build
+```
+
+A clean diff exits with code 0. The chat schema migration preserves existing IDs and gives pre-authentication users a unique reserved address and an unusable password marker. Provision a verified email and bcrypt hash through your account-recovery process before enabling login for such a user. Later migrations add expiring socket sessions, persistent message actions and individual read positions. For pre-existing memberships, historical shared read status remains the fallback until the member opens the room.
+
+### Runtime and verification
+
+Deploy the backend after the migrations, then deploy the frontend with its production variables. A GET to `/health` returns `{"status":"ok"}` and checks process liveness. Use authenticated calls and two browser sessions to verify database access and realtime delivery on the deployed domains.
+
+Vercel supports Node.js WebSockets on Fluid compute. A socket belongs to a single instance and closes when the function reaches its duration limit. AetherChat publishes small notifications through PostgreSQL and reads message content and authorized recipients from the database. The client reconnects with backoff, rejoins its conversation and reloads history. Presence uses a lease per socket with a 30-second heartbeat and 90-second expiry. A remaining instance or the next connection cleans up stale leases after an instance failure. Group status ticks represent delivery or reading by at least one peer. Group unread counts use each member's read position. [Vercel WebSockets](https://vercel.com/docs/functions/websockets) and [Express on Vercel](https://vercel.com/docs/frameworks/backend/express)
+
+The same backend can run on a persistent Node host. From `server/`, run `npm ci`, `npm run build` and `npm start`. Terminate TLS at a proxy that forwards WebSocket upgrades, set `FRONTEND_URL`, and point both frontend URL variables at that host. No additional messaging service is required.
+
+For local development, copy each package's `.env.example` to `.env`, fill in the backend values, deploy migrations to your development database and run `npm run dev` in each package. The development frontend origin defaults to `http://localhost:5173`. Local PostgreSQL can use the same direct URL for both database variables.
+
+From `client/`, run `npm run build` and `npm test`. From `server/`, run `npm run build`, then set `TEST_DATABASE_URL` to a **disposable, migrated** PostgreSQL database and run `npm test`. If the test URL is pooled, also set `TEST_DIRECT_URL`. The integration test creates synthetic accounts and conversations, starts independent backend processes, and disables external AI calls. It skips explicitly when a test database has not been supplied.
+
+
+### Workspace verification and remaining limits
+
+Both locked installs and production builds passed. Client endpoint tests passed. The backend integration test passed against a disposable PostgreSQL 18 cluster with separate Node processes, covering registration, login, contacts, direct and group messaging, cross-instance presence and receipts, typing, reconnect, history pagination, pins, reactions and missing AI configuration. All six migrations applied to a fresh database with zero schema drift. An upgrade fixture retained its legacy user and message. Startup rejected a missing JWT secret.
+
+Browser-control services were unavailable, so interactive browser rendering and automatic browser reconnect have not been verified. Live Vercel deployment, Neon connectivity/TLS and a real Gemini response remain unverified. The frontend build reports a roughly 1.29 MB JavaScript chunk. ESLint still reports existing typing, Hooks and Fast Refresh issues, although TypeScript builds pass.
+
+PostgreSQL notifications are transient. After a listener failure the server closes its sockets so clients reload persisted history. A disconnect during message submission can leave delivery uncertain until history reloads. The client does not automatically retry submissions. AI responses run within the socket's function lifetime, so a runtime shutdown during generation can interrupt a bot reply. Database connection limits and concurrent-load behavior require deployment testing before broad release.
+
+Changes cover client configuration, auth/socket contexts, chat/sidebar and API-calling components, SPA configuration and endpoint tests. Backend changes cover startup, configuration, controllers, authentication, PostgreSQL coordination, message formatting, optional AI, Prisma schema/configuration, four new migrations, Vercel entrypoint and integration tests. Both environment examples contain placeholders and local defaults. The ignored local client production URL file was updated to the supplied Vercel backend.

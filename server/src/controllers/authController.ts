@@ -1,10 +1,11 @@
 import type { Request, Response } from "express";
+import { AETHER_BOT_EMAIL, AETHER_BOT_USERNAME } from "../lib/aiBot.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { prisma } from "../lib/prisma.js";
 import type { AuthenticatedRequest } from "../middleware/authMiddleware.js";
 
-const JWT_SECRET = process.env.JWT_SECRET || "fallback_secret_key";
+import { jwtSecret } from "../lib/config.js";
 
 export async function register(req: Request, res: Response) {
   try {
@@ -18,6 +19,9 @@ export async function register(req: Request, res: Response) {
 
     const cleanUsername = username.trim();
     const cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail === AETHER_BOT_EMAIL || cleanUsername.toLowerCase() === AETHER_BOT_USERNAME.toLowerCase()) {
+      return res.status(400).json({ error: "Reserved account identity." });
+    }
 
     const existingUser = await prisma.user.findFirst({
       where: {
@@ -59,7 +63,7 @@ export async function register(req: Request, res: Response) {
 
     const token = jwt.sign(
       { userId: newUser.id, username: newUser.username },
-      JWT_SECRET,
+      jwtSecret,
       { expiresIn: "7d" },
     );
 
@@ -99,7 +103,7 @@ export async function login(req: Request, res: Response) {
       },
     });
 
-    if (!user) {
+    if (!user || user.email === AETHER_BOT_EMAIL) {
       return res.status(401).json({ error: "Invalid credentials." });
     }
 
@@ -110,7 +114,7 @@ export async function login(req: Request, res: Response) {
 
     const token = jwt.sign(
       { userId: user.id, username: user.username },
-      JWT_SECRET,
+      jwtSecret,
       { expiresIn: "7d" },
     );
 
@@ -166,6 +170,9 @@ export const updateProfile = async (
 
     const cleanUsername = username.trim();
     const cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail === AETHER_BOT_EMAIL || cleanUsername.toLowerCase() === AETHER_BOT_USERNAME.toLowerCase()) {
+      return res.status(400).json({ error: "Reserved account identity." });
+    }
 
     const existingUsername = await prisma.user.findFirst({
       where: {

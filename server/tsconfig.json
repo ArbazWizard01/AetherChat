@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "rootDir": "./src",
+    "rootDir": ".",
     "outDir": "./dist",
     "module": "nodenext",
     "moduleResolution": "NodeNext",
@@ -12,10 +12,10 @@
     "strict": false,
     "noImplicitAny": false,
     "strictNullChecks": false,
-    "noEmitOnError": false,
+    "noEmitOnError": true,
     "skipLibCheck": true,
     "moduleDetection": "force",
     "isolatedModules": true
   },
-  "include": ["src/**/*"]
+  "include": ["src/**/*", "api/**/*"]
 }

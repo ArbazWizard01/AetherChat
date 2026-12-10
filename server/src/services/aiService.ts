@@ -1,12 +1,14 @@
 import { GoogleGenAI } from "@google/genai";
 import { prisma } from "../lib/prisma.js";
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || "" });
+const apiKey = process.env.GEMINI_API_KEY?.trim();
+const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
 
 export async function generateAetherResponse(
   conversationId: string,
   promptText: string,
 ): Promise<string> {
+  if (!ai) return "AetherBot is unavailable because AI is not configured on this server.";
   const recentMessages = await prisma.message.findMany({
     where: { conversationId },
     take: 8,
@@ -31,7 +33,7 @@ export async function generateAetherResponse(
   const systemInstruction = `You are AetherBot, a friendly and intelligent assistant in the AetherChat platform. Keep answers concise, helpful, and formatted neatly with markdown when appropriate.`;
 
   const response = await ai.models.generateContent({
-    model: "gemini-3.6-flash",
+    model: process.env.GEMINI_MODEL || "gemini-3.6-flash",
     contents: [
       {
         role: "user",

@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api";
 import React, {
   useState,
   useEffect,
@@ -63,7 +64,7 @@ import {
   CameraIconWrapper,
 } from "./GroupInfoDrawer.styles";
 
-const BASE_URL = "http://localhost:8080/api";
+const BASE_URL = API_BASE_URL;
 
 const getDevConfig = () => {
   const token =

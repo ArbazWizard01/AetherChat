@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 
-const JWT_SECRET = process.env.JWT_SECRET || "fallback_super_secret_key";
+import { jwtSecret } from "../lib/config.js";
 
 export interface AuthenticatedUser {
   userId: string;
@@ -34,7 +34,7 @@ export const authenticateJWT = (
   }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as {
+    const decoded = jwt.verify(token, jwtSecret, { algorithms: ["HS256"] }) as {
       userId?: string;
       id?: string;
       _id?: string;

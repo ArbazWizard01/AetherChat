@@ -3,12 +3,13 @@
   "version": "1.0.0",
   "type": "module",
   "description": "",
-  "main": "dist/index.js",
+  "main": "dist/src/index.js",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch src/start.ts",
     "postinstall": "prisma generate",
     "build": "tsc",
-    "start": "node dist/index.js"
+    "test": "node --test test/realtime.test.mjs",
+    "start": "node dist/src/start.js"
   },
   "dependencies": {
     "@google/genai": "^2.29.0",

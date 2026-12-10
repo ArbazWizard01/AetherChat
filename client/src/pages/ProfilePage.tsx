@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../config/api";
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import {
@@ -170,7 +171,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
     try {
       const response = await axios.patch(
-        "http://localhost:8080/api/users/profile",
+        `${API_BASE_URL}/users/profile`,
         payload,
         { withCredentials: true },
       );
