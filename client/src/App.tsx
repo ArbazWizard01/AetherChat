@@ -146,7 +146,7 @@ function ProfileRoute() {
   );
 }
 
-const LandingPage = lazy(() => import("../LandingPage.js"));
+const LandingPage = lazy(() => import("./pages/LandingPage"));
 
 function App() {
   const { token } = useAuth();
