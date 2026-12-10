@@ -1,3 +1,4 @@
+import { ThemeProvider } from "./context/ThemeContext";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App.js";
@@ -7,10 +8,10 @@ import "antd/dist/reset.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <AuthProvider>
+    <ThemeProvider><AuthProvider>
       <SocketProvider>
         <App />
       </SocketProvider>
-    </AuthProvider>
+    </AuthProvider></ThemeProvider>
   </React.StrictMode>,
 );

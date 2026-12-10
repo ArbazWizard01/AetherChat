@@ -1,3 +1,4 @@
+import { requestBotReply, recoverBotRequests } from "../controllers/aiController.js";
 import { Router } from "express";
 import {
   register,
@@ -33,6 +34,8 @@ import {
 } from "../controllers/contactController.js";
 
 const router = Router();
+router.post("/messages/:messageId/ai", authenticateJWT, requestBotReply);
+router.get("/ai/pending", authenticateJWT, recoverBotRequests);
 
 // Authentication & User Profile Routes
 router.post("/auth/register", register);

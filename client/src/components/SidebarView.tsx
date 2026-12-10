@@ -1,3 +1,4 @@
+import { BrandLogo, BotAvatar } from "./BrandLogo";
 import { API_BASE_URL } from "../config/api";
 import React, { useState, useEffect, useCallback } from "react";
 import { Badge, Typography, Button, Avatar, Spin, Modal, message } from "antd";
@@ -5,7 +6,6 @@ import {
   MessageOutlined,
   TeamOutlined,
   LogoutOutlined,
-  ThunderboltFilled,
   SettingOutlined,
   PlusOutlined,
   DeleteOutlined,
@@ -269,7 +269,7 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
     <SidebarContainer>
       <BrandHeader>
         <BrandTitle>
-          <ThunderboltFilled style={{ color: "#1890ff" }} /> AetherChat
+          <BrandLogo />
         </BrandTitle>
       </BrandHeader>
 
@@ -391,22 +391,22 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
                   onClick={() => handleSelectChat(item.id, chatTitle, false)}
                 >
                   <Badge
-                    dot
+                    dot={chatTitle !== "AetherBot"}
                     status={item.isOnline ? "success" : "default"}
                     offset={[-2, 32]}
                   >
-                    <Avatar
+                    {chatTitle === "AetherBot" ? <BotAvatar /> : <Avatar
                       src={peerAvatar}
                       style={{ backgroundColor: "#1890ff" }}
                     >
                       {!peerAvatar && itemInitial}
-                    </Avatar>
+                    </Avatar>}
                   </Badge>
 
                   <ItemContentWrapper>
                     <ChatTitleRow>
                       <Text strong style={{ maxWidth: "130px" }}>
-                        {chatTitle}
+                        {chatTitle}{chatTitle === "AetherBot" && <small style={{ display: "block", color: "var(--muted)", fontWeight: 400 }}>AI Assistant</small>}
                       </Text>
                       <TimeText>
                         {renderRowTimestamp(item.lastMessageTime)}

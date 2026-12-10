@@ -1,3 +1,4 @@
+import { secureDatabaseUrl } from "./databaseUrl.js";
 import { messageDetails, formatMessage } from "./message.js";
 import pg from "pg";
 import { WebSocket, type WebSocketServer } from "ws";
@@ -76,7 +77,12 @@ async function dispatch(wss: WebSocketServer, event: Notice | ContactNotice) {
     const msg = await prisma.message.findFirst({ where: { id: event.messageId, conversationId },
       include: messageDetails });
     if (!msg) return;
-    payload = { ...formatMessage(msg), clientMsgId: event.clientMsgId };
+    const conversation = type === "NEW_MESSAGE" ? await prisma.conversation.findUnique({ where: { id: conversationId }, select: { isGroup: true } }) : null;
+    payload = { ...formatMessage(msg), clientMsgId: event.clientMsgId,
+      requestsBot: type === "NEW_MESSAGE" && !msg.isSystem && msg.user.username !== "AetherBot" && (
+        /@aetherbot\b/i.test(msg.text) || msg.replyTo?.user.username === "AetherBot" ||
+        (!conversation?.isGroup && members.some(m => m.user.username === "AetherBot"))
+      ) };
   } else if (type === "ONLINE_USERS") {
     payload.users = members.filter(m => m.user.sessions.length).map(m => m.user.username);
   } else if (type === "USER_TYPING" || type === "USER_STOPPED_TYPING") {
@@ -115,7 +121,7 @@ export function notificationListener(wss: WebSocketServer) {
   return {
     start() {
       if (starting) return starting;
-      const connectionString = process.env.DIRECT_URL || process.env.DATABASE_URL_UNPOOLED || databaseUrl;
+      const connectionString = secureDatabaseUrl(process.env.DIRECT_URL || process.env.DATABASE_URL_UNPOOLED || databaseUrl);
       if (new URL(connectionString).hostname.split(".")[0].endsWith("-pooler")) {
         throw new Error("DIRECT_URL or DATABASE_URL_UNPOOLED requires a direct Neon endpoint for LISTEN");
       }

@@ -123,6 +123,8 @@ test("two instances share contacts, presence, receipts and persisted chat histor
   const groupList = await request(b, "/conversations", { token: bob.token });
   assert.ok(groupList.find(item => item.id === group).unreadCount > 0);
   third.send("SEND_MESSAGE", { conversationId: group, text: "@AetherBot hello" });
+  const trigger = await third.wait("NEW_MESSAGE", e => e.text === "@AetherBot hello");
+  await request(b, "/messages/" + trigger.id + "/ai", { token: cara.token, body: {} });
   await third.wait("NEW_MESSAGE", e => e.user === "AetherBot" && e.text.includes("not configured"));
 
   peer.ws.close();

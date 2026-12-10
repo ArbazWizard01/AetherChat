@@ -1,7 +1,7 @@
+import { BotAvatar } from "./BrandLogo";
 import React, { useState } from "react";
-import { Avatar, Dropdown, type MenuProps, message } from "antd";
+import { Dropdown, type MenuProps, message } from "antd";
 import {
-  RobotOutlined,
   MoreOutlined,
   SmileOutlined,
   RollbackOutlined,
@@ -90,10 +90,7 @@ export const BotMessage: React.FC<BotMessageProps> = ({
 
   return (
     <BotContainer>
-      <Avatar
-        style={{ backgroundColor: "#1677ff", flexShrink: 0 }}
-        icon={<RobotOutlined />}
-      />
+      <BotAvatar />
 
       <BotCard>
         <BotHeader>

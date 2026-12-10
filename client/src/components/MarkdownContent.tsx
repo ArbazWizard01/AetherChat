@@ -6,7 +6,7 @@ import styled from "styled-components";
 const StyledMarkdownWrapper = styled.div`
   font-size: 14px;
   line-height: 1.6;
-  color: #262626;
+  color: var(--text);
 
   p {
     margin: 0 0 8px 0;
@@ -17,7 +17,7 @@ const StyledMarkdownWrapper = styled.div`
 
   strong {
     font-weight: 600;
-    color: #1f1f1f;
+    color: var(--text);
   }
 
   ul,
@@ -31,16 +31,16 @@ const StyledMarkdownWrapper = styled.div`
   }
 
   code {
-    background: #f0f2f5;
+    background: var(--surface-2);
     padding: 2px 6px;
     border-radius: 4px;
     font-family: monospace;
     font-size: 13px;
-    color: #0958d9;
+    color: var(--accent);
   }
 
   pre {
-    background: #f5f5f5;
+    background: var(--surface-2);
     padding: 10px 12px;
     border-radius: 6px;
     overflow-x: auto;
@@ -56,7 +56,7 @@ const StyledMarkdownWrapper = styled.div`
     margin: 8px 0;
     padding-left: 12px;
     border-left: 3px solid #1677ff;
-    color: #595959;
+    color: var(--muted);
   }
 `;
 

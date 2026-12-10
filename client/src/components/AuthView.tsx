@@ -1,3 +1,5 @@
+import { BrandLogo } from "./BrandLogo";
+import { ThemeSwitcher } from "./ThemeSwitcher";
 import React, { useState } from "react";
 import { Input, Button, Tabs, Typography, message } from "antd";
 import { UserOutlined, LockOutlined, MailOutlined } from "@ant-design/icons";
@@ -61,7 +63,8 @@ export const AuthView: React.FC<{ initialMode?: AuthMode }> = ({ initialMode = "
     <CenteredContainer>
       <StyledCard>
         <HeaderContainer>
-          <BrandTitle level={2}>AetherChat</BrandTitle>
+          <BrandTitle level={2}><BrandLogo size={38} /></BrandTitle>
+          <div style={{ marginTop: 14 }}><ThemeSwitcher /></div>
           <Text type="secondary">Secure, real-time decentralized threads</Text>
         </HeaderContainer>
 

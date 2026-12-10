@@ -8,20 +8,22 @@ const spin = keyframes`
 export const PageContainer = styled.div`
   display: flex;
   flex-direction: column;
-  width: 100vw;
-  height: 100vh;
-  background-color: #f7f9fa;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background-color: var(--surface-2);
   overflow: hidden;
 `;
 
 export const TopHeader = styled.header`
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 16px;
-  height: 64px;
-  padding: 0 24px;
-  background-color: #ffffff;
-  border-bottom: 1px solid #e8e8e8;
+  height: calc(64px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 16px 0;
+  background-color: var(--surface);
+  border-bottom: 1px solid var(--border);
 `;
 
 export const BackButton = styled.button`
@@ -33,24 +35,26 @@ export const BackButton = styled.button`
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: #595959;
+  color: var(--muted);
   cursor: pointer;
   transition: background-color 0.2s ease;
 
   &:hover {
-    background-color: #f0f0f0;
-    color: #1f1f1f;
+    background-color: var(--surface-2);
+    color: var(--text);
   }
 `;
 
 export const HeaderTitle = styled.h1`
   font-size: 18px;
   font-weight: 600;
-  color: #1f1f1f;
+  color: var(--text);
   margin: 0;
 `;
 
 export const MainContent = styled.main`
+  min-height: 0;
+  overscroll-behavior: contain;
   flex: 1;
   display: flex;
   justify-content: center;
@@ -62,12 +66,13 @@ export const SettingsCard = styled.div`
   width: 100%;
   max-width: 620px;
   height: fit-content;
-  background-color: #ffffff;
-  border: 1px solid #eaedf0;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 28px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-  margin-bottom: 40px;
+  margin-bottom: max(16px, env(safe-area-inset-bottom));
+  @media(max-width: 600px) { padding: 18px; }
 `;
 
 export const AvatarHeaderSection = styled.div`
@@ -75,11 +80,12 @@ export const AvatarHeaderSection = styled.div`
   align-items: center;
   gap: 20px;
   padding-bottom: 24px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--border);
 `;
 
 export const AvatarWrapper = styled.div`
   position: relative;
+  flex-shrink: 0;
   width: 88px;
   height: 88px;
   border-radius: 50%;
@@ -132,6 +138,8 @@ export const AvatarFallback = styled.div`
 `;
 
 export const UserMeta = styled.div`
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -140,13 +148,13 @@ export const UserMeta = styled.div`
 export const ProfileTitle = styled.h2`
   font-size: 20px;
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--text);
   margin: 0;
 `;
 
 export const ProfileSubtitle = styled.p`
   font-size: 13px;
-  color: #8c8c8c;
+  color: var(--muted);
   margin: 0;
 `;
 
@@ -160,7 +168,7 @@ export const Form = styled.form`
 export const SectionTitle = styled.h3`
   font-size: 13px;
   font-weight: 600;
-  color: #8c8c8c;
+  color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.5px;
   margin: 8px 0 0 0;
@@ -175,7 +183,7 @@ export const FormGroup = styled.div`
 export const Label = styled.label`
   font-size: 14px;
   font-weight: 500;
-  color: #434343;
+  color: var(--text);
 `;
 
 export const InputWrapper = styled.div`
@@ -186,7 +194,7 @@ export const InputWrapper = styled.div`
   svg {
     position: absolute;
     left: 12px;
-    color: #8c8c8c;
+    color: var(--muted);
   }
 `;
 
@@ -194,10 +202,10 @@ export const Input = styled.input`
   width: 100%;
   height: 42px;
   padding: 0 16px 0 40px;
-  border: 1px solid #d9d9d9;
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 14px;
-  color: #1f1f1f;
+  color: var(--text);
   outline: none;
   transition:
     border-color 0.2s ease,
@@ -213,11 +221,11 @@ export const TextArea = styled.textarea`
   width: 100%;
   min-height: 80px;
   padding: 10px 14px;
-  border: 1px solid #d9d9d9;
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 14px;
   font-family: inherit;
-  color: #1f1f1f;
+  color: var(--text);
   outline: none;
   resize: vertical;
   transition:
@@ -241,7 +249,7 @@ export const GridTwoColumns = styled.div`
 `;
 
 export const ErrorAlert = styled.div`
-  background-color: #fff2f0;
+  background-color: var(--danger-soft);
   border: 1px solid #ffccc7;
   padding: 10px 14px;
   border-radius: 8px;
@@ -253,7 +261,7 @@ export const SuccessAlert = styled.div`
   display: flex;
   align-items: center;
   gap: 8px;
-  background-color: #f6ffed;
+  background-color: var(--success-soft);
   border: 1px solid #b7eb8f;
   padding: 10px 14px;
   border-radius: 8px;
@@ -265,7 +273,7 @@ export const ActionFooter = styled.div`
   display: flex;
   justify-content: flex-end;
   padding-top: 16px;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--border);
 `;
 
 export const SubmitButton = styled.button`
@@ -284,7 +292,7 @@ export const SubmitButton = styled.button`
   transition: background-color 0.2s ease;
 
   &:hover:not(:disabled) {
-    background-color: #096dd9;
+    background-color: var(--accent);
   }
 
   &:disabled {

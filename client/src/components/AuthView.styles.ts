@@ -4,16 +4,18 @@ import { Card, Form, Typography } from "antd";
 const { Title } = Typography;
 
 export const CenteredContainer = styled.div`
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  padding: 24px 16px;
+  min-height: 100dvh;
   display: flex;
   justify-content: center;
   align-items: center;
-  background: #f0f2f5; 
+  background: var(--surface-2);
 `;
 
 export const StyledCard = styled(Card)`
   width: 400px;
+  max-width: 100%;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
   border-radius: 8px;
 `;

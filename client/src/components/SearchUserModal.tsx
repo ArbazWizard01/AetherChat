@@ -1,3 +1,4 @@
+import { BotAvatar } from "./BrandLogo";
 import { API_BASE_URL } from "../config/api";
 import React, { useState, useEffect, useCallback } from "react";
 import axios from "axios";
@@ -185,7 +186,7 @@ export const SearchUserModal: React.FC<SearchUserModalProps> = ({
                   <UserCard key={user.id}>
                     <UserInfo>
                       <AvatarWrapper>
-                        {user.avatarUrl ? (
+                        {user.username === "AetherBot" ? <BotAvatar size={40} /> : user.avatarUrl ? (
                           <AvatarImage
                             src={user.avatarUrl}
                             alt={user.username}

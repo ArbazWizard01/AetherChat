@@ -1,3 +1,5 @@
+import { BotAvatar } from "./BrandLogo";
+import { useTheme } from "../context/ThemeContext";
 import EmojiPicker from "emoji-picker-react";
 import type { TextAreaRef } from "antd/es/input/TextArea";
 import { Button } from "antd";
@@ -158,6 +160,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   onBack,
 }) => {
   const { user } = useAuth();
+  const { resolved } = useTheme();
   const { socket, sendMessage } = useSocket();
 
   const composerRef = useRef<TextAreaRef>(null);
@@ -200,6 +203,24 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const timelineContainerRef = useRef<HTMLDivElement | null>(null);
   const topSentinelRef = useRef<HTMLDivElement | null>(null);
   const timelineEndRef = useRef<HTMLDivElement | null>(null);
+  const nearBottom = useRef(true);
+  const scrollToEnd = (force = false) => {
+    if (!force && !nearBottom.current) return;
+    const el = timelineContainerRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  };
+  useEffect(() => {
+    const el = timelineContainerRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => scrollToEnd());
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!typingUser) return;
+    const timeout = setTimeout(() => setTypingUser(null), typingUser === "AetherBot" ? 75000 : 6000);
+    return () => clearTimeout(timeout);
+  }, [typingUser, messages]);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isTypingRef = useRef<boolean>(false);
 
@@ -260,13 +281,13 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           <span
             key={i}
             style={{
-              color: isMeMessage ? "#ffffff" : "#096dd9",
+              color: isMeMessage ? "#ffffff" : "var(--accent)",
               backgroundColor: isMeMessage
                 ? "rgba(255, 255, 255, 0.25)"
-                : "#e6f7ff",
+                : "var(--accent-soft)",
               border: isMeMessage
                 ? "1px solid rgba(255, 255, 255, 0.4)"
-                : "1px solid #91d5ff",
+                : "1px solid var(--accent)",
               padding: "2px 6px",
               borderRadius: "4px",
               fontWeight: 600,
@@ -310,7 +331,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         if (pinned) setPinnedMessage(pinned);
 
         setTimeout(() => {
-          timelineEndRef.current?.scrollIntoView({ behavior: "smooth" });
+          scrollToEnd();
         }, 50);
       })
       .catch((err) => {
@@ -321,6 +342,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const loadInitialData = () => {
     if (!conversationId) return;
 
+    nearBottom.current = true;
     setIsInitialLoading(true);
     setHasLoadError(false);
     setMessages([]);
@@ -350,7 +372,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         if (pinned) setPinnedMessage(pinned);
 
         setTimeout(() => {
-          timelineEndRef.current?.scrollIntoView({ behavior: "instant" });
+          scrollToEnd(true);
         }, 50);
       })
       .catch((err) => {
@@ -549,7 +571,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             });
 
             setTimeout(() => {
-              timelineEndRef.current?.scrollIntoView({ behavior: "smooth" });
+              scrollToEnd();
             }, 50);
             break;
           }
@@ -767,6 +789,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       replyTo: currentReply,
     };
 
+    nearBottom.current = true;
     setMessages((prev) => [...prev, optimisticMsg]);
 
     sendMessage("SEND_MESSAGE", newMessagePayload);
@@ -781,7 +804,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     }
 
     setTimeout(() => {
-      timelineEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      scrollToEnd();
     }, 50);
   };
 
@@ -809,7 +832,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       handleDispatch();
     }
@@ -845,6 +868,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       const count = groupSummary?.memberCount || 0;
       return count > 0 ? `${count} members` : "Group Chat";
     }
+    if ((peerDetails?.username || conversationName) === "AetherBot") return typingUser === "AetherBot" ? "Generating..." : "AI Assistant";
     return isPeerOnline ? "online" : "offline";
   };
 
@@ -882,7 +906,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
               {!groupSummary?.avatarUrl &&
                 activeHeaderTitle.charAt(0).toUpperCase()}
             </GroupAvatar>
-          ) : (
+          ) : activeHeaderTitle === "AetherBot" ? <BotAvatar generating={typingUser === "AetherBot"} /> : (
             <StyledAvatar src={peerDetails?.avatarUrl}>
               {!peerDetails?.avatarUrl &&
                 activeHeaderTitle.charAt(0).toUpperCase()}
@@ -908,7 +932,10 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         </PinnedHeaderBanner>
       )}
 
-      <MessageTimeline ref={timelineContainerRef}>
+      <MessageTimeline ref={timelineContainerRef} onScroll={e => {
+        const el = e.currentTarget;
+        nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100;
+      }}>
         <TopSentinel ref={topSentinelRef} />
 
         {isLoadingMore && (
@@ -1161,7 +1188,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         <div ref={timelineEndRef} />
       </MessageTimeline>
 
-      <TypingBanner>{typingUser && `${typingUser} is Typing...`}</TypingBanner>
+      <TypingBanner>{typingUser === "AetherBot" && <BotAvatar size={16} generating />} {typingUser && `${typingUser} is ${typingUser === "AetherBot" ? "generating" : "typing"}...`}</TypingBanner>
 
       {replyingTo && (
         <ContextBanner>
@@ -1201,7 +1228,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                 key={item.id}
                 onClick={() => handleSelectMention(item.username || item.name)}
               >
-                <MentionBotIcon>{item.isBot ? "🤖" : "👤"}</MentionBotIcon>
+                <MentionBotIcon>{item.isBot ? <BotAvatar size={22} /> : "@"}</MentionBotIcon>
                 <MentionBotName>{item.name}</MentionBotName>
               </MentionItem>
             ))}
@@ -1209,8 +1236,8 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         )}
 
         <Popover trigger="click" placement="topLeft" open={emojiOpen} onOpenChange={setEmojiOpen}
-          content={<EmojiPicker theme="auto" emojiStyle="native" suggestedEmojisMode="recent"
-            width="min(350px, calc(100vw - 32px))" height={400}
+          content={<EmojiPicker theme={resolved} emojiStyle="native" suggestedEmojisMode="recent"
+            width="min(350px, calc(100vw - 32px))" height="min(400px, 55dvh)"
             onEmojiClick={({ emoji }) => {
               const { start, end } = selection.current;
               updateDraft(typedText.slice(0, start) + emoji + typedText.slice(end));

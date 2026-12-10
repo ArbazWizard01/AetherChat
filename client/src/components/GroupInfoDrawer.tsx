@@ -1,3 +1,4 @@
+import { BotAvatar } from "./BrandLogo";
 import { useSocket } from "../context/SocketContext";
 import { API_BASE_URL } from "../config/api";
 import React, {
@@ -614,11 +615,11 @@ export const GroupInfoDrawer: React.FC<GroupDrawerProps> = ({
                 >
                   <List.Item.Meta
                     avatar={
-                      <Avatar src={member.avatarUrl} icon={<UserOutlined />} />
+                      member.username === "AetherBot" ? <BotAvatar /> : <Avatar src={member.avatarUrl} icon={<UserOutlined />} />
                     }
                     title={
                       <MemberNameWrapper>
-                        <span>{member.username}</span>
+                        <span>{member.username}{member.username === "AetherBot" && <small> - AI Assistant</small>}</span>
                         {member.isAdmin && (
                           <AdminTag color="gold" icon={<CrownOutlined />}>
                             Admin

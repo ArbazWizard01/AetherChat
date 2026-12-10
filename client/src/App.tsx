@@ -1,3 +1,5 @@
+import { useAppViewport } from "./hooks/useAppViewport";
+import { BrandLogo } from "./components/BrandLogo";
 import { lazy, Suspense } from "react";
 import styled from "styled-components";
 import {
@@ -17,10 +19,11 @@ import { ProfilePage } from "./pages/ProfilePage.js";
 
 const AppContainer = styled.div`
   display: flex;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--surface);
 `;
 
 const SidebarWrapper = styled.div<{ $hideOnMobile: boolean }>`
@@ -35,6 +38,8 @@ const SidebarWrapper = styled.div<{ $hideOnMobile: boolean }>`
 
 const MainContentWrapper = styled.div<{ $hideOnMobile: boolean }>`
   flex: 1;
+  min-width: 0;
+  min-height: 0;
   height: 100%;
   display: flex;
 
@@ -49,8 +54,8 @@ const EmptyStatePlaceholder = styled.div`
   display: flex;
   justify-content: center;
   align-items: center;
-  background: #f7f9fa;
-  color: #8c8c8c;
+  background: var(--surface-2);
+  color: var(--muted);
   font-size: 16px;
   padding: 20px;
   text-align: center;
@@ -62,6 +67,7 @@ interface ActiveChatDetails {
 }
 
 function ChatLayout() {
+  useAppViewport();
   const { conversationId } = useParams<{ conversationId?: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -123,6 +129,7 @@ function ChatLayout() {
 }
 
 function ProfileRoute() {
+  useAppViewport();
   const { user, updateUser } = useAuth();
   const navigate = useNavigate();
 
@@ -155,11 +162,7 @@ function App() {
     <BrowserRouter>
       <Suspense
         fallback={
-          <div
-            style={{ background: "#070a12", minHeight: "100vh" }}
-            role="status"
-            aria-label="Loading page"
-          />
+          <div className="app-loading" role="status"><BrandLogo />Loading AetherChat...</div>
         }
       >
         <Routes>
@@ -174,12 +177,12 @@ function App() {
               token ? (
                 <Navigate to="/chat" replace />
               ) : (
-                <AuthView initialMode="register" />
+                <AuthView key="register" initialMode="register" />
               )
             }
           />
           <Route path="/chat" element={token ? <ChatLayout /> : <AuthView />} />
-          <Route path="/chat/:conversationId" element={<ChatLayout />} />
+          <Route path="/chat/:conversationId" element={token ? <ChatLayout /> : <AuthView />} />
           <Route
             path="/profile"
             element={token ? <ProfileRoute /> : <AuthView />}

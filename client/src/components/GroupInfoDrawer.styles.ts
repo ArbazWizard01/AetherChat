@@ -21,13 +21,13 @@ export const DrawerTitle = styled.h2`
   margin: 4px 0 0 0;
   font-size: 20px;
   font-weight: 600;
-  color: #1f1f1f;
+  color: var(--text);
   word-break: break-word;
 `;
 
 export const GroupBio = styled.p`
   margin: 0;
-  color: #666666;
+  color: var(--muted);
   font-size: 13px;
   line-height: 1.4;
   word-break: break-word;
@@ -47,7 +47,7 @@ export const EditTriggerButton = styled(Button)`
 
 export const SectionDivider = styled.hr`
   border: none;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--border);
   margin: 16px 0;
 `;
 
@@ -56,8 +56,8 @@ export const EditSection = styled.div`
   flex-direction: column;
   gap: 14px;
   padding: 16px;
-  background-color: #fafafa;
-  border: 1px solid #f0f0f0;
+  background-color: var(--surface-2);
+  border: 1px solid var(--border);
   border-radius: 8px;
   margin-bottom: 16px;
 `;
@@ -79,12 +79,12 @@ export const MembersHeader = styled.div`
 export const MembersTitle = styled.span`
   font-weight: 600;
   font-size: 14px;
-  color: #262626;
+  color: var(--text);
 `;
 
 export const MemberItem = styled(List.Item)`
   padding: 10px 0 !important;
-  border-bottom: 1px solid #f5f5f5 !important;
+  border-bottom: 1px solid var(--border) !important;
 `;
 
 export const MemberNameWrapper = styled.div`
@@ -105,19 +105,19 @@ export const PromoteIconButton = styled(Button)`
   color: #faad14 !important;
   &:hover {
     color: #d48806 !important;
-    background-color: #fffbe6 !important;
+    background-color: var(--accent-soft) !important;
   }
 `;
 
 export const EmailText = styled.span`
-  color: #8c8c8c;
+  color: var(--muted);
   font-size: 12px;
 `;
 
 export const DrawerFooter = styled.div`
   margin-top: 24px;
   padding-top: 16px;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -134,7 +134,7 @@ export const Label = styled.label`
   display: block;
   font-weight: 500;
   font-size: 13px;
-  color: #262626;
+  color: var(--text);
   margin-bottom: 4px;
 `;
 

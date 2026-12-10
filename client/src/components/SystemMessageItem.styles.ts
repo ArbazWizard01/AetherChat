@@ -10,7 +10,7 @@ export const SystemMessageContainer = styled.div`
 
 export const SystemBadge = styled.div`
   background-color: rgba(255, 255, 255, 0.05);
-  color: #a0a0a0;
+  color: var(--muted);
   font-size: 12px;
   font-weight: 500;
   padding: 5px 14px;
@@ -39,6 +39,6 @@ export const AlertIcon = styled.span`
 
 export const TimestampText = styled.span`
   font-size: 10px;
-  color: #6c757d;
+  color: var(--muted);
   margin-left: 4px;
 `;

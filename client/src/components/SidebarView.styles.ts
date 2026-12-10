@@ -3,26 +3,29 @@ import { Avatar, Button, Badge } from "antd";
 
 export const SidebarContainer = styled.div`
   width: 100%;
-  height: 100vh;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  background: #ffffff;
-  border-right: 1px solid #f0f0f0;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
 
   @media (max-width: 768px) {
-    height: 100dvh;
+    height: 100%;
     border-right: none;
   }
 `;
 
 export const BrandHeader = styled.div`
-  height: 64px;
-  padding: 0 16px;
+  flex-shrink: 0;
+  height: calc(64px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 16px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #ffffff;
-  border-bottom: 1px solid #f0f0f0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
   box-sizing: border-box;
 `;
 
@@ -30,7 +33,7 @@ export const BrandTitle = styled.h2`
   margin: 0;
   font-size: 18px;
   font-weight: 700;
-  color: #1f1f1f;
+  color: var(--text);
   letter-spacing: -0.3px;
   display: flex;
   align-items: center;
@@ -39,11 +42,11 @@ export const BrandTitle = styled.h2`
 
 export const UserHeader = styled.div`
   padding: 10px 16px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #fafafa;
+  background: var(--surface-2);
 `;
 
 export const ProfileWrapper = styled.div`
@@ -56,7 +59,7 @@ export const ProfileWrapper = styled.div`
   transition: background 0.2s;
 
   &:hover {
-    background: #eaeaea;
+    background: var(--surface-2);
   }
 `;
 
@@ -81,7 +84,7 @@ export const HeaderActions = styled.div`
 
 export const HeaderBadge = styled(Badge)`
   .ant-badge-count {
-    box-shadow: 0 0 0 1px #ffffff;
+    box-shadow: 0 0 0 1px var(--surface);
   }
 `;
 
@@ -89,7 +92,7 @@ export const TabButtonGroup = styled.div`
   display: flex;
   padding: 12px 16px;
   gap: 8px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--border);
 `;
 
 export const TabButton = styled(Button)<{ $active?: boolean }>`
@@ -106,6 +109,8 @@ export const GroupActionWrapper = styled.div`
 `;
 
 export const ListWrapper = styled.div`
+  min-height: 0;
+  overscroll-behavior: contain;
   flex: 1;
   overflow-y: auto;
 `;
@@ -121,11 +126,11 @@ export const StyledListItem = styled.div<{ $active?: boolean }>`
   align-items: center;
   gap: 12px;
   cursor: pointer;
-  background: ${(props) => (props.$active ? "#e6f7ff" : "transparent")};
+  background: ${(props) => (props.$active ? "var(--accent-soft)" : "transparent")};
   transition: background 0.2s ease;
 
   &:hover {
-    background: ${(props) => (props.$active ? "#e6f7ff" : "#f5f5f5")};
+    background: ${(props) => (props.$active ? "var(--accent-soft)" : "var(--surface-2)")};
 
     ${DeleteChatBtn} {
       opacity: 1;
@@ -159,14 +164,14 @@ export const ChatSubtitleRow = styled.div`
 
 export const TimeText = styled.span`
   font-size: 11px;
-  color: #8c8c8c;
+  color: var(--muted);
   white-space: nowrap;
   margin-left: 8px;
 `;
 
 export const SubtitleText = styled.span`
   font-size: 12px;
-  color: #8c8c8c;
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -177,7 +182,7 @@ export const StateContainer = styled.div`
   align-items: center;
   justify-content: center;
   height: 200px;
-  color: #8c8c8c;
+  color: var(--muted);
   font-size: 14px;
 `;
 

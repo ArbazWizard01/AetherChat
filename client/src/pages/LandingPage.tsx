@@ -1,3 +1,5 @@
+import { BrandLogo, BotAvatar } from "../components/BrandLogo";
+import { ThemeSwitcher } from "../components/ThemeSwitcher";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -137,16 +139,7 @@ function Reveal({
     </motion.div>
   );
 }
-function Brand() {
-  return (
-    <span className="lp-brand">
-      <span className="lp-logo">
-        <Zap size={18} fill="currentColor" />
-      </span>
-      AetherChat<span className="lp-brand-dot">.</span>
-    </span>
-  );
-}
+function Brand() { return <BrandLogo />; }
 function CTA({
   children = "Start a conversation",
   secondary = false,
@@ -212,7 +205,7 @@ function Preview({
                 key={name}
               >
                 <span className={"lp-avatar a" + i}>
-                  {i === 2 ? <Sparkles size={16} /> : name[0]}
+                  {i === 2 ? <BotAvatar size={32} /> : name[0]}
                 </span>
                 <span>
                   {name}
@@ -459,13 +452,7 @@ function Playground() {
         </div>
         <div className="lp-demo-chat">
           <div className="lp-bot-header">
-            <span
-              className={
-                "lp-avatar bot-avatar " + (running ? "generating" : "")
-              }
-            >
-              <Sparkles size={22} />
-            </span>
+            <BotAvatar size={42} generating={running} />
             <div>
               <strong>AetherBot</strong>
               <small>A fresh perspective, one mention away</small>
@@ -552,7 +539,7 @@ export default function LandingPage() {
             </a>
           ))}
         </div>
-        <div className="lp-nav-actions">
+        <div className="lp-nav-actions"><ThemeSwitcher />
           <Link to="/login">Log in</Link>
           <Link to="/register" className="lp-nav-cta">
             Get started <ArrowUpRight size={14} />
@@ -678,7 +665,7 @@ export default function LandingPage() {
           <Reveal className="lp-bot-symbol">
             <div className="lp-orbit-ring" />
             <div className="lp-orbit-ring second" />
-            <Sparkles size={65} strokeWidth={1} />
+            <BotAvatar size={80} />
           </Reveal>
           <Reveal>
             <p className="lp-eyebrow">AETHERBOT, RIGHT IN THE CHAT</p>

@@ -1,3 +1,5 @@
+import axios from "axios";
+import { API_BASE_URL } from "../config/api";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { message } from "antd";
 import { WS_BASE_URL } from "../config/api";
@@ -29,6 +31,32 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     let attempts = 0;
     let timer: ReturnType<typeof setTimeout>;
     let ws: WebSocket;
+    const requested = new Set<string>();
+    async function askBot(id: string) {
+      if (requested.has(id)) return;
+      requested.add(id);
+      try {
+        await axios.post(API_BASE_URL + "/messages/" + encodeURIComponent(id) + "/ai", {}, {
+          headers: { Authorization: "Bearer " + token }, timeout: 95000,
+        });
+      } catch (error) {
+        if (!disposed) message.warning({ key: "ai-request", content:
+          axios.isAxiosError(error) && error.response?.status === 429
+            ? "Please wait a minute before asking AetherBot again."
+            : "Your message was sent, but AetherBot could not finish. Try again shortly." });
+      } finally { requested.delete(id); }
+    }
+    async function recover() {
+      if (disposed) return;
+      try {
+        const response = await axios.get<{ messageIds: string[] }>(API_BASE_URL + "/ai/pending", {
+          headers: { Authorization: "Bearer " + token },
+        });
+        for (const id of response.data.messageIds) if (!disposed) void askBot(id);
+      } catch { /* A later reconnect or focus retries recovery; human chat remains available. */ }
+    }
+    const onVisible = () => { if (document.visibilityState === "visible") void recover(); };
+    document.addEventListener("visibilitychange", onVisible);
 
     function connect() {
       ws = new WebSocket(WS_BASE_URL, ["aetherchat", token!]);
@@ -38,7 +66,10 @@ export function SocketProvider({ children }: { children: ReactNode }) {
         if (packet.type === "READY") {
           attempts = 0;
           setConnection({ token: token!, ws });
+          void recover();
         } else {
+          const saved = packet.payload as { id?: string; userId?: string; isSystem?: boolean; requestsBot?: boolean } | undefined;
+          if (packet.type === "NEW_MESSAGE" && saved?.id && saved.userId === user?.id && saved.requestsBot && !saved.isSystem) void askBot(saved.id);
           const payload = packet.payload as { receiverId?: string; requestId?: string } | undefined;
           if (packet.type === "FRIEND_REQUEST_RECEIVED" && payload && payload.receiverId === user?.id) {
             message.info({ key: payload.requestId, content: "You received a friend request" });
@@ -63,6 +94,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     return () => {
       disposed = true;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
       ws.close(1000, "Session ended");
     };
   }, [token, logout, user?.id]);

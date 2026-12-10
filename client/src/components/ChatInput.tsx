@@ -1,3 +1,4 @@
+import { BotAvatar } from "./BrandLogo";
 import React, { useState, useRef } from "react";
 import styled from "styled-components";
 
@@ -13,8 +14,8 @@ const MentionDropdown = styled.div`
   width: 250px;
   max-height: 200px;
   overflow-y: auto;
-  background: #ffffff;
-  border: 1px solid #e8e8e8;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   margin-bottom: 8px;
@@ -30,14 +31,14 @@ const MentionItem = styled.div`
   font-size: 14px;
 
   &:hover {
-    background: #f5f5f5;
+    background: var(--surface-2);
   }
 `;
 
 const StyledInput = styled.input`
   width: 100%;
   padding: 12px 16px;
-  border: 1px solid #d9d9d9;
+  border: 1px solid var(--border);
   border-radius: 8px;
   outline: none;
   font-size: 14px;
@@ -129,7 +130,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
               key={member.id}
               onClick={() => handleSelectMention(member)}
             >
-              <span>{member.isBot ? "🤖" : "👤"}</span>
+              <span>{member.isBot ? <BotAvatar size={22} /> : "@"}</span>
               <strong>{member.name}</strong>
             </MentionItem>
           ))}

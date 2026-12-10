@@ -1,3 +1,5 @@
+import { ThemeSwitcher } from "../components/ThemeSwitcher";
+import { BrandLogo } from "../components/BrandLogo";
 import { API_BASE_URL } from "../config/api";
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
@@ -210,11 +212,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         <BackButton onClick={onBack} title="Back to Chat">
           <ArrowLeft size={20} />
         </BackButton>
-        <HeaderTitle>Profile & Settings</HeaderTitle>
+        <BrandLogo wordmark={false} size={26} /><HeaderTitle>Profile & Settings</HeaderTitle>
       </TopHeader>
 
       <MainContent>
         <SettingsCard>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 24 }}><strong>Appearance</strong><ThemeSwitcher /></div>
           <AvatarHeaderSection>
             <AvatarWrapper
               onClick={handleAvatarClick}
@@ -319,7 +322,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     style={{
                       position: "absolute",
                       left: 12,
-                      color: "#8c8c8c",
+                      color: "var(--muted)",
                       fontSize: 18,
                     }}
                   />
@@ -340,7 +343,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     style={{
                       position: "absolute",
                       left: 12,
-                      color: "#8c8c8c",
+                      color: "var(--muted)",
                       fontSize: 18,
                     }}
                   />
@@ -363,7 +366,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     style={{
                       position: "absolute",
                       left: 12,
-                      color: "#8c8c8c",
+                      color: "var(--muted)",
                       fontSize: 18,
                     }}
                   />
