@@ -44,7 +44,7 @@ test("two instances share contacts, presence, receipts and persisted chat histor
       assert.fail("Timed out waiting for " + type);
     }
     await wait("READY");
-    return { ws, wait, send: (type, payload) => ws.send(JSON.stringify({ type, payload })) };
+    return { ws, wait, inbox, send: (type, payload) => ws.send(JSON.stringify({ type, payload })) };
   }
 
   const [a, b] = await Promise.all([start(), start()]);
@@ -79,6 +79,36 @@ test("two instances share contacts, presence, receipts and persisted chat histor
     token: bob.token, body: { requestId: pending.incoming[0].id, action: "ACCEPT" } });
   await contactA.wait("FRIEND_REQUEST_ACCEPTED");
   await contactB.wait("FRIEND_REQUEST_ACCEPTED");
+  for (const contact of [contactA, contactB]) await contact.wait("CONVERSATIONS_CHANGED", event => event.conversationId === conversationId);
+  assert.ok((await request(a, "/conversations", { token: alice.token })).some(item => item.id === conversationId));
+  const { users: [bot] } = await request(a, "/contacts/search?q=AetherBot", { token: alice.token });
+  const [botChat, duplicateBotChat] = await Promise.all([a, b].map(host =>
+    request(host, "/contacts/requests/send", { token: alice.token, body: { receiverId: bot.id } })));
+  assert.equal(botChat.conversationId, duplicateBotChat.conversationId);
+  await contactA.wait("CONVERSATIONS_CHANGED", event => event.conversationId === botChat.conversationId);
+  assert.equal((await request(a, "/conversations", { token: alice.token })).filter(item => item.id === botChat.conversationId).length, 1);
+
+  const links = {
+    githubUrl: "https://github.com/aether-test",
+    linkedinUrl: "https://www.linkedin.com/in/aether-test",
+    instagramUrl: "https://instagram.com/aether-test",
+    websiteUrl: "https://aether-test.example/portfolio",
+  };
+  const profile = { username: alice.username, email: alice.email, ...links };
+  const saved = await request(a, "/users/profile", { token: alice.token, method: "PATCH",
+    body: { ...profile, websiteUrl: "aether-test.example/portfolio" } });
+  const refreshed = await request(b, "/auth/me", { token: alice.token });
+  const peerProfile = await request(b, "/conversations/" + conversationId + "/peer", { token: bob.token });
+  for (const [field, value] of Object.entries(links)) {
+    assert.equal(saved.user[field], value);
+    assert.equal(refreshed.user[field], value);
+    assert.equal(peerProfile.peer[field], value);
+  }
+  await request(a, "/users/profile", { token: alice.token, method: "PATCH", body: { ...profile, websiteUrl: "ftp://example.com" }, status: 400 });
+  const cleared = Object.fromEntries(Object.keys(links).map(field => [field, ""]));
+  await request(a, "/users/profile", { token: alice.token, method: "PATCH", body: { ...profile, ...cleared } });
+  const afterRemoval = await request(b, "/auth/me", { token: alice.token });
+  for (const field of Object.keys(links)) assert.equal(afterRemoval.user[field], null);
   const contactC = await connect(b, cara.token);
   await request(a, "/contacts/requests/send", { token: alice.token, body: { receiverId: cara.id }, status: 201 });
   const invite = await contactC.wait("FRIEND_REQUEST_RECEIVED");
@@ -94,11 +124,23 @@ test("two instances share contacts, presence, receipts and persisted chat histor
   await request(a, path + "/read", { token: cara.token, method: "PATCH", body: {}, status: 403 });
 
   const sender = await connect(a, alice.token);
+  sender.send("JOIN_ROOM", { conversationId: randomUUID() });
+  const deniedJoin = await sender.wait("SECURITY_ALERT");
+  assert.equal(deniedJoin.clientMsgId, undefined);
+  sender.send("JOIN_ROOM", { conversationId: botChat.conversationId });
+  await sender.wait("MESSAGES_READ", event => event.conversationId === botChat.conversationId);
+  sender.send("LEAVE_ROOM", { conversationId: botChat.conversationId });
   sender.send("JOIN_ROOM", { conversationId });
-  await sender.wait("MESSAGES_READ");
-  sender.send("SEND_MESSAGE", { conversationId, text: "offline", clientMsgId: "first" });
+  await sender.wait("MESSAGES_READ", event => event.conversationId === conversationId);
+  assert.ok(!sender.inbox.some(event => ["MESSAGE_ERROR", "NEW_MESSAGE"].includes(event.type)));
+  sender.send("SEND_MESSAGE", { conversationId, text: "offline", clientMsgId: "first",
+    attemptId: "failed-attempt", replyTo: { id: randomUUID() } });
+  assert.deepEqual(await sender.wait("MESSAGE_ERROR"), { conversationId, clientMsgId: "first", attemptId: "failed-attempt" });
+  sender.send("SEND_MESSAGE", { conversationId, text: "offline", clientMsgId: "first", attemptId: "retry" });
   const sent = await sender.wait("NEW_MESSAGE");
   assert.equal(sent.status, "SENT");
+  sender.send("SEND_MESSAGE", { conversationId, text: "offline", clientMsgId: "first" });
+  assert.equal((await sender.wait("NEW_MESSAGE")).id, sent.id);
   let peer = await connect(b, bob.token);
   await sender.wait("MESSAGES_DELIVERED", e => e.userId === bob.id);
   await sender.wait("ONLINE_USERS", e => e.users.includes(bob.username));
@@ -143,4 +185,5 @@ test("two instances share contacts, presence, receipts and persisted chat histor
   const afterRestart = await start();
   const persisted = await request(afterRestart, path + "/messages", { token: alice.token });
   assert.ok(persisted.messages.some(m => m.id === sent.id && m.status === "READ"));
+  assert.equal(persisted.messages.filter(m => m.clientMsgId === "first").length, 1);
 });

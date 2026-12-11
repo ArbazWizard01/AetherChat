@@ -162,7 +162,7 @@ export const updateProfile = async (
       return res.status(401).json({ error: "Unauthorized request." });
     }
 
-    if (!username || !username.trim() || !email || !email.trim()) {
+    if (typeof username !== "string" || !username.trim() || typeof email !== "string" || !email.trim()) {
       return res
         .status(400)
         .json({ error: "Username and email are required fields." });
@@ -170,6 +170,21 @@ export const updateProfile = async (
 
     const cleanUsername = username.trim();
     const cleanEmail = email.trim().toLowerCase();
+    const socialLinks: Record<string, string | null> = {};
+    for (const [field, value] of Object.entries({ githubUrl, linkedinUrl, websiteUrl, instagramUrl })) {
+      if (value === undefined) continue;
+      if (value === null || (typeof value === "string" && !value.trim())) {
+        socialLinks[field] = null;
+        continue;
+      }
+      const link = typeof value === "string" ? value.trim() : "";
+      const url = link && URL.canParse(link) ? new URL(link)
+        : link && !link.includes("://") && URL.canParse(`https://${link}`) ? new URL(`https://${link}`) : null;
+      if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password || url.href.length > 2048) {
+        return res.status(400).json({ error: `Enter a valid HTTP or HTTPS link for ${field.replace("Url", "")}.` });
+      }
+      socialLinks[field] = url.href;
+    }
     if (cleanEmail === AETHER_BOT_EMAIL || cleanUsername.toLowerCase() === AETHER_BOT_USERNAME.toLowerCase()) {
       return res.status(400).json({ error: "Reserved account identity." });
     }
@@ -203,10 +218,7 @@ export const updateProfile = async (
         email: cleanEmail,
         avatarUrl,
         bio,
-        githubUrl,
-        linkedinUrl,
-        websiteUrl,
-        instagramUrl,
+        ...socialLinks,
       },
       select: {
         id: true,

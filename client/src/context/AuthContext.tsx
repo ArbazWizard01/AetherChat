@@ -8,10 +8,10 @@ export interface UserProfile {
   email: string;
   avatarUrl?: string;
   bio?: string;
-  githubUrl?: string;
-  linkedinUrl?: string;
-  websiteUrl?: string;
-  instagramUrl?: string;
+  githubUrl?: string | null;
+  linkedinUrl?: string | null;
+  websiteUrl?: string | null;
+  instagramUrl?: string | null;
 }
 
 interface AuthContextType {
@@ -79,7 +79,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           setUser(null);
         }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
@@ -91,6 +91,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     localStorage.setItem("chat_token", newToken);
     localStorage.setItem("chat_user", JSON.stringify(userProfile));
     axios.defaults.headers.common["Authorization"] = `Bearer ${newToken}`;
+    setLoading(true);
     setToken(newToken);
     setUser(userProfile);
   };

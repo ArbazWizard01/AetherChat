@@ -1,4 +1,4 @@
-import { BotAvatar } from "./BrandLogo";
+import { BotAvatar } from "./BotAvatar";
 import { useSocket } from "../context/SocketContext";
 import { API_BASE_URL } from "../config/api";
 import React, {

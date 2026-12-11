@@ -1,7 +1,9 @@
 import { useAppViewport } from "./hooks/useAppViewport";
 import { BrandLogo } from "./components/BrandLogo";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import styled from "styled-components";
+import { Button } from "antd";
+import { UserAddOutlined } from "@ant-design/icons";
 import {
   BrowserRouter,
   Routes,
@@ -54,11 +56,15 @@ const EmptyStatePlaceholder = styled.div`
   display: flex;
   justify-content: center;
   align-items: center;
-  background: var(--surface-2);
+  flex-direction: column;
+  gap: 16px;
+  background: radial-gradient(ellipse at 50% 32%, var(--accent-soft), transparent 55%), var(--surface-2);
   color: var(--muted);
   font-size: 16px;
   padding: 20px;
   text-align: center;
+  h1 { color: var(--text); font-size: clamp(24px, 4vw, 38px); margin: 0; letter-spacing: -0.04em; }
+  p { max-width: 35ch; margin: 0 0 4px; line-height: 1.6; }
 `;
 
 interface ActiveChatDetails {
@@ -71,6 +77,7 @@ function ChatLayout() {
   const { conversationId } = useParams<{ conversationId?: string }>();
   const navigate = useNavigate();
   const location = useLocation();
+  const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
 
   const locationState = (location.state as ActiveChatDetails) || {};
 
@@ -105,6 +112,8 @@ function ChatLayout() {
               : undefined
           }
           onOpenProfile={() => navigate("/profile")}
+          isSearchModalOpen={isSearchModalOpen}
+          onSearchModalChange={setIsSearchModalOpen}
         />
       </SidebarWrapper>
 
@@ -119,8 +128,12 @@ function ChatLayout() {
           />
         ) : (
           <EmptyStatePlaceholder>
-            Select a dialogue or group channel from the menu list to start
-            streaming.
+            <BrandLogo wordmark={false} size={62} />
+            <h1>Welcome to AetherChat</h1>
+            <p>Pick a chat from the sidebar or find someone to talk to.</p>
+            <Button type="primary" size="large" icon={<UserAddOutlined />} onClick={() => setIsSearchModalOpen(true)}>
+              Start a conversation
+            </Button>
           </EmptyStatePlaceholder>
         )}
       </MainContentWrapper>
@@ -130,25 +143,16 @@ function ChatLayout() {
 
 function ProfileRoute() {
   useAppViewport();
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, loading } = useAuth();
   const navigate = useNavigate();
 
+  if (loading) return <div className="app-loading" role="status">Loading profile…</div>;
+  if (!user) return <Navigate to="/chat" replace />;
   return (
     <ProfilePage
-      currentUser={{
-        id: user?.id || "",
-        username: typeof user?.username === "string" ? user.username : "",
-        email: user?.email || "",
-        avatarUrl: user?.avatarUrl || "",
-        bio: user?.bio || "",
-        githubUrl: user?.githubUrl || "",
-        linkedinUrl: user?.linkedinUrl || "",
-        websiteUrl: user?.websiteUrl || "",
-      }}
+      currentUser={user}
       onBack={() => navigate("/chat")}
-      onProfileUpdated={(updatedData) => {
-        if (updateUser) updateUser(updatedData);
-      }}
+      onProfileUpdated={updateUser}
     />
   );
 }

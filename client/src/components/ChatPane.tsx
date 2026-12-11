@@ -1,10 +1,10 @@
-import { BotAvatar } from "./BrandLogo";
+import { BotAvatar } from "./BotAvatar";
 import { useTheme } from "../context/ThemeContext";
 import EmojiPicker from "emoji-picker-react";
 import type { TextAreaRef } from "antd/es/input/TextArea";
 import { Button } from "antd";
 import { API_BASE_URL } from "../config/api";
-import React, { useState, useEffect, useRef, useLayoutEffect } from "react";
+import React, { useState, useEffect, useRef, useLayoutEffect, useCallback } from "react";
 import axios from "axios";
 import styled from "styled-components";
 import {
@@ -76,6 +76,7 @@ import {
   DoubleTickWrapper,
   DoubleTick,
   TypingBanner,
+  BotActivityBubble,
   ContextBanner,
   ContextTextContainer,
   ContextTitle,
@@ -109,6 +110,7 @@ interface PeerDetails {
   githubUrl?: string;
   linkedinUrl?: string;
   websiteUrl?: string;
+  instagramUrl?: string;
 }
 
 interface GroupSummary {
@@ -122,13 +124,13 @@ interface GroupSummary {
 interface StreamMessage {
   userId?: string;
   id: string;
-  clientMsgId?: string;
+  clientMsgId?: string | null;
   type?: "USER" | "SYSTEM" | "SECURITY_ALERT" | "ALERT";
   user: string;
   text: string;
   sender?: string;
   isBot?: string;
-  status: "SENT" | "DELIVERED" | "READ" | "FAILED";
+  status: "SENT" | "DELIVERED" | "READ" | "PENDING" | "FAILED";
   timeStamp: string;
   replyTo?: {
     id: string;
@@ -161,7 +163,10 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
 }) => {
   const { user } = useAuth();
   const { resolved } = useTheme();
-  const { socket, sendMessage } = useSocket();
+  const { socket, sendMessage, outgoing, sendChatMessage, acknowledgeMessage, botActivity } = useSocket();
+  const activeBotRequests = Object.values(botActivity).filter(activity => activity.conversationId === conversationId);
+  const botPhase = activeBotRequests.some(activity => activity.phase === "typing") ? "Typing…"
+    : activeBotRequests.length ? "Thinking…" : null;
 
   const composerRef = useRef<TextAreaRef>(null);
   const selection = useRef({ start: 0, end: 0 });
@@ -174,6 +179,11 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   }, [emojiOpen]);
   const [typedText, setTypedText] = useState("");
   const [messages, setMessages] = useState<StreamMessage[]>([]);
+  const loadingUpdates = useRef<Array<(items: StreamMessage[]) => StreamMessage[]> | null>(null);
+  const savedIds = new Set(messages.filter(m => m.userId === user?.id).map(m => m.clientMsgId));
+  const visibleMessages: StreamMessage[] = [...messages, ...outgoing
+    .filter(m => m.conversationId === conversationId && !savedIds.has(m.clientMsgId))
+    .map(m => ({ ...m, id: m.clientMsgId, userId: user?.id, user: user?.username || "Me" }))];
   const [typingUser, setTypingUser] = useState<string | null>(null);
   const [isPeerOnline, setIsPeerOnline] = useState<boolean>(false);
 
@@ -204,23 +214,23 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const topSentinelRef = useRef<HTMLDivElement | null>(null);
   const timelineEndRef = useRef<HTMLDivElement | null>(null);
   const nearBottom = useRef(true);
-  const scrollToEnd = (force = false) => {
-    if (!force && !nearBottom.current) return;
+  const scrollToEnd = useCallback(() => {
+    if (!nearBottom.current) return;
     const el = timelineContainerRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  };
+  }, []);
   useEffect(() => {
     const el = timelineContainerRef.current;
     if (!el) return;
     const observer = new ResizeObserver(() => scrollToEnd());
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [scrollToEnd]);
   useEffect(() => {
     if (!typingUser) return;
-    const timeout = setTimeout(() => setTypingUser(null), typingUser === "AetherBot" ? 75000 : 6000);
+    const timeout = setTimeout(() => setTypingUser(null), 6000);
     return () => clearTimeout(timeout);
-  }, [typingUser, messages]);
+  }, [typingUser]);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isTypingRef = useRef<boolean>(false);
 
@@ -324,70 +334,67 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       )
       .then((res) => {
         setMessages(res.data.messages);
+        reconcileHistory(res.data.messages);
         setNextCursor(res.data.nextCursor);
         setHasMore(res.data.hasMore);
 
         const pinned = res.data.messages.find((m) => m.isPinned);
-        if (pinned) setPinnedMessage(pinned);
-
-        setTimeout(() => {
-          scrollToEnd();
-        }, 50);
+        setPinnedMessage(pinned ?? null);
       })
       .catch((err) => {
         console.error("Failed to refetch messages:", err);
       });
   };
 
-  const loadInitialData = () => {
-    if (!conversationId) return;
+  const reconcileHistory = useCallback((history: StreamMessage[]) => {
+    for (const item of history) {
+      if (item.userId === user?.id && item.clientMsgId) acknowledgeMessage(conversationId, item.clientMsgId);
+    }
+  }, [acknowledgeMessage, conversationId, user?.id]);
 
-    nearBottom.current = true;
-    setIsInitialLoading(true);
+  const [detailsVersion, setDetailsVersion] = useState(0);
+  useEffect(() => {
+    if (!conversationId) return;
+    const controller = new AbortController();
+    const options = { withCredentials: true, signal: controller.signal };
+    const updates: NonNullable<typeof loadingUpdates.current> = [];
+    loadingUpdates.current = updates;
+
     setHasLoadError(false);
-    setMessages([]);
-    setNextCursor(null);
-    setHasMore(true);
     setTypingUser(null);
     setIsPeerOnline(false);
-    setReplyingTo(null);
-    setEditingMessage(null);
-    setPinnedMessage(null);
-    setPeerDetails(null);
-    setGroupSummary(null);
-    setIsDrawerOpen(false);
     setCurrentHeaderTitle(conversationName);
 
     axios
       .get<MessagesApiResponse>(
         `${API_BASE_URL}/conversations/${conversationId}/messages?limit=20`,
-        { withCredentials: true },
+        options,
       )
       .then((res) => {
-        setMessages(res.data.messages);
+        const current = updates.reduce((items, update) => update(items), res.data.messages);
+        setMessages(current);
+        reconcileHistory(current);
         setNextCursor(res.data.nextCursor);
         setHasMore(res.data.hasMore);
 
-        const pinned = res.data.messages.find((m) => m.isPinned);
-        if (pinned) setPinnedMessage(pinned);
-
-        setTimeout(() => {
-          scrollToEnd(true);
-        }, 50);
+        setPinnedMessage(current.find(m => m.isPinned) ?? null);
       })
       .catch((err) => {
+        if (controller.signal.aborted) return;
         console.error("Failed to load messages:", err);
         setHasLoadError(true);
-        antMessage.error("Unable to load message timeline");
       })
       .finally(() => {
-        setIsInitialLoading(false);
+        if (!controller.signal.aborted) {
+          loadingUpdates.current = null;
+          setIsInitialLoading(false);
+        }
       });
     if (isGroup) {
       axios
         .get(
           `${API_BASE_URL}/conversations/${conversationId}/group`,
-          { withCredentials: true },
+          options,
         )
         .then((res) => {
           const groupData =
@@ -424,6 +431,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           }
         })
         .catch((err) => {
+          if (controller.signal.aborted) return;
           console.error("Failed to fetch group details:", err);
           setGroupSummary({
             name: conversationName,
@@ -433,9 +441,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         });
     } else {
       axios
-        .get(`${API_BASE_URL}/conversations/${conversationId}/peer`, {
-          withCredentials: true,
-        })
+        .get(`${API_BASE_URL}/conversations/${conversationId}/peer`, options)
         .then((res) => {
           const raw = res.data?.peer || res.data || {};
           setPeerDetails({
@@ -447,27 +453,32 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             githubUrl: raw.githubUrl || raw.github_url,
             linkedinUrl: raw.linkedinUrl || raw.linkedin_url,
             websiteUrl: raw.websiteUrl || raw.website_url,
+            instagramUrl: raw.instagramUrl || raw.instagram_url,
           });
         })
         .catch((err) => {
+          if (controller.signal.aborted) return;
           console.error("Failed to fetch peer details:", err);
           setPeerDetails({ username: conversationName });
         });
     }
 
-    if (socket && socket.readyState === WebSocket.OPEN) {
-      sendMessage("JOIN_ROOM", { conversationId });
-    }
-  };
+    return () => {
+      controller.abort();
+      loadingUpdates.current = null;
+    };
+  }, [conversationId, conversationName, isGroup, socket, detailsVersion, reconcileHistory]);
 
   useEffect(() => {
-    loadInitialData();
+    if (!socket) return;
+    sendMessage("JOIN_ROOM", { conversationId });
     return () => {
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      if (isTypingRef.current) sendMessage("TYPING_STOP", { conversationId });
       isTypingRef.current = false;
-      if (socket?.readyState === WebSocket.OPEN) sendMessage("LEAVE_ROOM", { conversationId });
+      sendMessage("LEAVE_ROOM", { conversationId });
     };
-  }, [conversationId, conversationName, isGroup, socket]);
+  }, [conversationId, socket, sendMessage]);
 
   const fetchOlderMessages = async () => {
     if (!hasMore || isLoadingMore || !nextCursor) return;
@@ -486,10 +497,15 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         { withCredentials: true },
       );
 
-      setMessages((prev) => [...res.data.messages, ...prev]);
+      setMessages((prev) => {
+        const existing = new Set(prev.map(item => item.id));
+        return [...res.data.messages.filter(item => !existing.has(item.id)), ...prev];
+      });
+      reconcileHistory(res.data.messages);
       setNextCursor(res.data.nextCursor);
       setHasMore(res.data.hasMore);
     } catch (err) {
+      isFetchingOlderRef.current = false;
       console.error("Failed fetching older messages:", err);
       antMessage.error("Failed to load older messages");
     } finally {
@@ -504,8 +520,10 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         newScrollHeight - scrollHeightBeforeFetchRef.current;
       timelineContainerRef.current.scrollTop = heightDifference;
       isFetchingOlderRef.current = false;
+    } else {
+      scrollToEnd();
     }
-  }, [messages]);
+  }, [messages, visibleMessages.length, isInitialLoading, botPhase, scrollToEnd]);
 
   useEffect(() => {
     const sentinel = topSentinelRef.current;
@@ -534,6 +552,10 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   useEffect(() => {
     if (!socket) return;
 
+    const updateTimeline = (update: (previous: StreamMessage[]) => StreamMessage[]) => {
+      loadingUpdates.current?.push(update);
+      setMessages(update);
+    };
     const handleIncomingStream = (event: MessageEvent) => {
       try {
         const dataPacket = JSON.parse(event.data);
@@ -542,55 +564,31 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
 
         switch (dataPacket.type) {
           case "CONVERSATIONS_CHANGED":
-            loadInitialData();
-            break;
-          case "MESSAGE_ERROR":
-          case "SECURITY_ALERT":
-            setMessages(prev => prev.map(m => m.id === dataPacket.payload.clientMsgId ? { ...m, status: "FAILED" } : m));
-            antMessage.error(dataPacket.payload.text || "Could not send your message");
+            setDetailsVersion(version => version + 1);
             break;
           case "NEW_MESSAGE":
           case "SYSTEM_MESSAGE":
           case "SYSTEM": {
             const incoming: StreamMessage = dataPacket.payload;
-            setMessages((prev) => {
-              if (prev.some((m) => m.id === incoming.id)) return prev;
-
-              if (incoming.clientMsgId) {
-                const existingIdx = prev.findIndex(
-                  (m) => m.id === incoming.clientMsgId,
-                );
-                if (existingIdx !== -1) {
-                  const updated = [...prev];
-                  updated[existingIdx] = incoming;
-                  return updated;
-                }
-              }
-
-              return [...prev, incoming];
-            });
-
-            setTimeout(() => {
-              scrollToEnd();
-            }, 50);
+            updateTimeline(prev => prev.some(m => m.id === incoming.id) ? prev : [...prev, incoming]);
             break;
           }
 
           case "MESSAGE_UPDATED":
           case "MESSAGE_EDITED":
-            setMessages(prev => prev.map(m => m.id === dataPacket.payload.id ? dataPacket.payload : m));
+            updateTimeline(prev => prev.map(m => m.id === dataPacket.payload.id ? dataPacket.payload : m));
             setPinnedMessage(prev => dataPacket.payload.isPinned ? dataPacket.payload : prev?.id === dataPacket.payload.id ? null : prev);
             break;
           case "MESSAGE_DELETED":
             setPinnedMessage(prev => prev?.id === dataPacket.payload.id ? null : prev);
-            setMessages(prev => prev.filter(m => m.id !== dataPacket.payload.id));
+            updateTimeline(prev => prev.filter(m => m.id !== dataPacket.payload.id));
             break;
           case "MESSAGES_DELIVERED":
-            setMessages(prev => prev.map(m => m.userId !== dataPacket.payload.userId && m.status === "SENT" ? { ...m, status: "DELIVERED" } : m));
+            updateTimeline(prev => prev.map(m => m.userId !== dataPacket.payload.userId && m.status === "SENT" ? { ...m, status: "DELIVERED" } : m));
             break;
 
           case "MESSAGES_READ":
-            setMessages((prev) =>
+            updateTimeline((prev) =>
               prev.map((m) =>
                 m.userId !== dataPacket.payload.userId && m.status !== "READ" ? { ...m, status: "READ" } : m,
               ),
@@ -602,7 +600,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             break;
 
           case "USER_STOPPED_TYPING":
-            setTypingUser(null);
+            setTypingUser(previous => previous === dataPacket.payload.username ? null : previous);
             break;
 
           case "ONLINE_USERS": {
@@ -769,30 +767,16 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       antMessage.warning("Please split this message into smaller parts.");
       return;
     }
-    const clientMsgId = `temp-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-
-    const newMessagePayload = {
+    const sent = sendChatMessage({
       conversationId,
       text: typedText.trim(),
-      replyTo: currentReply ? { id: currentReply.id } : undefined,
-      clientMsgId,
-    };
-
-    const optimisticMsg: StreamMessage = {
-      id: clientMsgId,
-      clientMsgId,
-      userId: user?.id,
-      user: user?.username || "Me",
-      text: typedText.trim(),
-      status: "SENT",
-      timeStamp: new Date().toISOString(),
       replyTo: currentReply,
-    };
+      clientMsgId: crypto.randomUUID(),
+      timeStamp: new Date().toISOString(),
+    });
+    if (!sent) return;
 
     nearBottom.current = true;
-    setMessages((prev) => [...prev, optimisticMsg]);
-
-    sendMessage("SEND_MESSAGE", newMessagePayload);
 
     setTypedText("");
     setReplyingTo(null);
@@ -803,9 +787,6 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       sendMessage("TYPING_STOP", { conversationId });
     }
 
-    setTimeout(() => {
-      scrollToEnd();
-    }, 50);
   };
 
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -838,10 +819,14 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     }
   };
 
-  const renderStatusTicks = (status: StreamMessage["status"]) => {
-    switch (status) {
+  const renderStatusTicks = (msg: StreamMessage) => {
+    switch (msg.status) {
       case "FAILED":
-        return <FailedTick>⚠️ Failed</FailedTick>;
+        return <FailedTick><button type="button" disabled={!socket} onClick={() =>
+          sendChatMessage({ ...msg, conversationId, clientMsgId: msg.id })
+        }>Retry send</button></FailedTick>;
+      case "PENDING":
+        return <span>Sending…</span>;
       case "SENT":
         return <SingleTick />;
       case "DELIVERED":
@@ -868,7 +853,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       const count = groupSummary?.memberCount || 0;
       return count > 0 ? `${count} members` : "Group Chat";
     }
-    if ((peerDetails?.username || conversationName) === "AetherBot") return typingUser === "AetherBot" ? "Generating..." : "AI Assistant";
+    if ((peerDetails?.username || conversationName) === "AetherBot") return "AI Assistant";
     return isPeerOnline ? "online" : "offline";
   };
 
@@ -906,7 +891,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
               {!groupSummary?.avatarUrl &&
                 activeHeaderTitle.charAt(0).toUpperCase()}
             </GroupAvatar>
-          ) : activeHeaderTitle === "AetherBot" ? <BotAvatar generating={typingUser === "AetherBot"} /> : (
+          ) : activeHeaderTitle === "AetherBot" ? <BotAvatar /> : (
             <StyledAvatar src={peerDetails?.avatarUrl}>
               {!peerDetails?.avatarUrl &&
                 activeHeaderTitle.charAt(0).toUpperCase()}
@@ -945,25 +930,28 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         )}
 
         {isInitialLoading ? (
-          <StateContainer>
+          <StateContainer role="status">
             <Spin size="large" />
+            <span>Loading conversation…</span>
           </StateContainer>
         ) : hasLoadError ? (
           <StateContainer>
             <Empty
               image={<StyledWarningIcon />}
-              description="Failed to load chat thread"
-            />
+              description="Couldn’t load this conversation."
+            >
+              <Button onClick={() => setDetailsVersion(version => version + 1)}>Try again</Button>
+            </Empty>
           </StateContainer>
-        ) : messages.length === 0 ? (
+        ) : visibleMessages.length === 0 ? (
           <StateContainer>
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description="No messages here yet. Send a message to start the conversation!"
+              description="No messages yet. Say hello below."
             />
           </StateContainer>
         ) : (
-          messages.map((msg, index) => {
+          visibleMessages.map((msg, index) => {
             const isGroupEventText =
               /left the group|joined the group|created the group|updated the group|changed group name/i.test(
                 msg.text,
@@ -994,7 +982,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                   : "SYSTEM";
 
             const currentDateLabel = formatSmartDate(msg.timeStamp);
-            const previousMessage = messages[index - 1];
+            const previousMessage = visibleMessages[index - 1];
             const previousDateLabel = previousMessage
               ? formatSmartDate(previousMessage.timeStamp)
               : null;
@@ -1115,13 +1103,13 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                   />
                 ) : (
                   <BubbleWrapper $isMe={isMe}>
-                    <MessageActionWrapper $isMe={isMe}>
+                    {msg.status !== "PENDING" && msg.status !== "FAILED" && <MessageActionWrapper $isMe={isMe}>
                       <Popover
                         content={emojiPopoverContent}
                         trigger="click"
                         placement="top"
                       >
-                        <ActionButton type="text" icon={<SmileOutlined />} />
+                        <ActionButton type="text" aria-label="Add reaction" icon={<SmileOutlined />} />
                       </Popover>
 
                       <Dropdown
@@ -1129,9 +1117,9 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                         trigger={["click"]}
                         placement={isMe ? "bottomRight" : "bottomLeft"}
                       >
-                        <ActionButton type="text" icon={<MoreOutlined />} />
+                        <ActionButton type="text" aria-label="Message actions" icon={<MoreOutlined />} />
                       </Dropdown>
-                    </MessageActionWrapper>
+                    </MessageActionWrapper>}
 
                     <MessageBubble $isMe={isMe} $hasReactions={hasReactions}>
                       {msg.replyTo && (
@@ -1151,7 +1139,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                       <TimestampWrapper>
                         {msg.isEdited && <EditedTag>(edited)</EditedTag>}
                         {formatTime12Hour(msg.timeStamp)}
-                        {isMe && renderStatusTicks(msg.status)}
+                        {isMe && renderStatusTicks(msg)}
                       </TimestampWrapper>
 
                       {hasReactions && (
@@ -1185,10 +1173,19 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           })
         )}
 
+        {botPhase && (
+          <BotActivityBubble role="status">
+            <BotAvatar size={26} />
+            <div>
+              <span className="bot-dots" aria-hidden="true"><i /><i /><i /></span>
+              <span aria-label={`AetherBot is ${botPhase.toLowerCase()}`}>{botPhase}</span>
+            </div>
+          </BotActivityBubble>
+        )}
         <div ref={timelineEndRef} />
       </MessageTimeline>
 
-      <TypingBanner>{typingUser === "AetherBot" && <BotAvatar size={16} generating />} {typingUser && `${typingUser} is ${typingUser === "AetherBot" ? "generating" : "typing"}...`}</TypingBanner>
+      <TypingBanner>{typingUser && `${typingUser} is typing…`}</TypingBanner>
 
       {replyingTo && (
         <ContextBanner>
@@ -1262,6 +1259,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         />
         <SendButton
           type="primary"
+          aria-label={editingMessage ? "Save message edit" : "Send message"}
           icon={<SendOutlined />}
           onClick={handleDispatch}
           disabled={isInitialLoading || hasLoadError || !typedText.trim()}

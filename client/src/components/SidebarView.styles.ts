@@ -126,16 +126,22 @@ export const StyledListItem = styled.div<{ $active?: boolean }>`
   align-items: center;
   gap: 12px;
   cursor: pointer;
+  margin: 2px 8px;
+  border-radius: 10px;
+  box-shadow: ${({ $active }) => $active ? "inset 3px 0 var(--accent)" : "none"};
   background: ${(props) => (props.$active ? "var(--accent-soft)" : "transparent")};
   transition: background 0.2s ease;
 
-  &:hover {
+  &:hover, &:focus-within {
     background: ${(props) => (props.$active ? "var(--accent-soft)" : "var(--surface-2)")};
 
     ${DeleteChatBtn} {
       opacity: 1;
     }
   }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  @media (hover: none) { ${DeleteChatBtn} { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { transition: none; }
 
   @media (max-width: 768px) {
     padding: 14px 12px;
@@ -179,6 +185,8 @@ export const SubtitleText = styled.span`
 
 export const StateContainer = styled.div`
   display: flex;
+  flex-direction: column;
+  gap: 10px;
   align-items: center;
   justify-content: center;
   height: 200px;

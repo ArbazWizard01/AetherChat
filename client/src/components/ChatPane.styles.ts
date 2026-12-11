@@ -1,6 +1,9 @@
-import styled from "styled-components";
+import styled, { keyframes } from "styled-components";
 import { Avatar, Input, Button } from "antd";
 import { CheckOutlined, PushpinFilled, CloseOutlined } from "@ant-design/icons";
+
+const appear = keyframes`from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); }`;
+const bounce = keyframes`0%, 70%, 100% { transform: translateY(0); } 35% { transform: translateY(-3px); }`;
 
 export const StateContainer = styled.div`
   display: flex;
@@ -10,6 +13,8 @@ export const StateContainer = styled.div`
   height: 100%;
   width: 100%;
   padding: 24px;
+  gap: 12px;
+  color: var(--muted);
 `;
 
 export const SystemMessageWrapper = styled.div`
@@ -49,7 +54,7 @@ export const PaneContainer = styled.div`
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  background: var(--surface-2);
+  background: radial-gradient(ellipse at top right, var(--accent-soft), transparent 44%), var(--surface-2);
   width: 100%;
   min-width: 0;
   overflow-x: hidden; /* Prevents viewport horizontal scrolling */
@@ -187,6 +192,7 @@ export const MessageTimeline = styled.div`
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
+  @media (prefers-reduced-motion: no-preference) { animation: ${appear} 150ms ease-out; }
 
   @media (max-width: 768px) {
     padding: 12px 10px;
@@ -273,8 +279,9 @@ export const MessageBubble = styled.div<{
 }>`
   max-width: 75%;
   padding: 10px 14px;
-  border-radius: 12px;
-  background: ${(props) => (props.$isMe ? "#355fc8" : "var(--surface)")};
+  border-radius: ${({ $isMe }) => $isMe ? "15px 15px 5px 15px" : "15px 15px 15px 5px"};
+  background: ${({ $isMe }) => $isMe ? "linear-gradient(145deg, #3159b9, #3657bf)" : "var(--surface)"};
+  border: 1px solid ${({ $isMe }) => $isMe ? "transparent" : "var(--border)"};
   color: ${(props) => (props.$isMe ? "var(--on-accent)" : "var(--text)")};
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   display: flex;
@@ -412,10 +419,17 @@ export const EditedTag = styled.span`
 `;
 
 export const FailedTick = styled.span`
-  color: #ff4d4f;
-  font-size: 10px;
-  font-weight: bold;
+  color: inherit;
+  font-size: 11px;
   margin-left: 6px;
+  button {
+    color: inherit;
+    background: transparent;
+    border: 0;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.6; cursor: default; }
 `;
 
 export const SingleTick = styled(CheckOutlined)`
@@ -450,6 +464,34 @@ export const TypingBanner = styled.div`
   @media (max-width: 768px) {
     padding: 0 12px 4px 12px;
     font-size: 11px;
+  }
+`;
+
+export const BotActivityBubble = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+
+  > div {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 105px;
+    padding: 7px 11px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 13px 13px 13px 4px;
+  }
+
+  .bot-dots { display: inline-flex; gap: 3px; }
+  i { width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ${appear} 150ms ease-out;
+    i { animation: ${bounce} 1.2s ease-in-out infinite; }
+    i:nth-child(2) { animation-delay: 120ms; }
+    i:nth-child(3) { animation-delay: 240ms; }
   }
 `;
 

@@ -1,4 +1,4 @@
-import { BotAvatar } from "./BrandLogo";
+import { BotAvatar } from "./BotAvatar";
 import React, { useState, useRef } from "react";
 import styled from "styled-components";
 

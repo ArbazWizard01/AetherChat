@@ -5,37 +5,31 @@ import { prisma } from "../lib/prisma.js";
 import { getOrSeedAetherBot } from "../lib/aiBot.js";
 import { publish } from "../lib/realtime.js";
 import { generateAetherResponse } from "../services/aiService.js";
-import { AI_FAILURES } from "../lib/aiPolicy.js";
+import { AI_FAILURES, buildContext } from "../lib/aiPolicy.js";
 
 export async function requestBotReply(req: AuthenticatedRequest, res: Response) {
   const correlationId = randomUUID();
   const started = Date.now();
-  const deadline = started + 70000; // Leave 20s for database finalization before Vercel's 90s limit.
+  const deadline = started + 45000;
   const userId = req.user.userId;
   const messageId = String(req.params.messageId);
   res.set("Cache-Control", "no-store");
   let conversationId: string | undefined;
-  let botId: string | undefined;
   let claimed = false;
-  async function stopTyping() {
-    if (!claimed || !conversationId || !botId) return;
-    const generating = await prisma.aiRequest.count({ where: {
-      messageId: { not: messageId }, status: "RUNNING", expiresAt: { gt: new Date() }, message: { conversationId },
-    } }).catch(() => 0);
-    if (!generating) await publish({ type: "USER_STOPPED_TYPING", conversationId, userId: botId })
-      .catch(() => console.warn("aetherbot", { correlationId, category: "typing_cleanup" }));
-  }
   try {
     const source = await prisma.message.findFirst({ where: { id: messageId, userId,
       isSystem: false, conversation: { members: { some: { userId } } } },
-      include: { replyTo: { select: { userId: true } } } });
+      select: { id: true, conversationId: true, createdAt: true, text: true,
+        replyTo: { select: { id: true, userId: true, text: true } } } });
     if (!source) return res.status(404).json({ error: "Message not found." });
-    botId = await getOrSeedAetherBot();
+    const botId = await getOrSeedAetherBot();
     if (userId === botId) return res.json({ status: "ignored" });
     conversationId = source.conversationId;
-    const direct = await prisma.conversation.findFirst({ where: { id: conversationId,
-      isGroup: false, members: { some: { userId: botId } } }, select: { id: true } });
-    if (!direct && source.replyTo?.userId !== botId && !/@aetherbot\b/i.test(source.text)) return res.json({ status: "ignored" });
+    if (source.replyTo?.userId !== botId && !/@aetherbot\b/i.test(source.text)) {
+      const direct = await prisma.conversation.findFirst({ where: { id: conversationId,
+        isGroup: false, members: { some: { userId: botId } } }, select: { id: true } });
+      if (!direct) return res.json({ status: "ignored" });
+    }
     const claim = await prisma.$transaction(async tx => {
       // Serialize only admission, never hold a DB transaction during generation.
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"ai:" + userId}, 0))::text`;
@@ -52,8 +46,22 @@ export async function requestBotReply(req: AuthenticatedRequest, res: Response) 
     if (claim === "duplicate") return res.json({ status: "already_requested" });
     if (claim === "limited") return res.status(429).set("Retry-After", "60").json({ error: AI_FAILURES[4] });
     claimed = true;
-    await publish({ type: "USER_TYPING", conversationId, userId: botId });
-    const answer = await generateAetherResponse(messageId, correlationId, deadline);
+    const activity = { conversationId, messageId, requestId: correlationId, expiresAt: deadline + 15000 };
+    const [recent] = await Promise.all([
+      prisma.message.findMany({
+        where: { conversationId, isSystem: false, id: { notIn: [source.id, ...(source.replyTo ? [source.replyTo.id] : [])] },
+          OR: [{ createdAt: { lt: source.createdAt } }, { createdAt: source.createdAt, id: { lt: source.id } }] },
+        take: 8, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { text: true, user: { select: { username: true } } },
+      }),
+      publish({ ...activity, type: "BOT_THINKING" }),
+    ]);
+    let typing: Promise<void> | undefined;
+    const answer = await generateAetherResponse(buildContext(recent, source.text, source.replyTo?.text), correlationId, deadline, () => {
+      typing = publish({ ...activity, type: "BOT_TYPING" })
+        .catch(() => console.warn("aetherbot", { correlationId, category: "typing_publish" }));
+    });
+    await typing;
     await prisma.$transaction(async tx => {
       const owned = await tx.aiRequest.updateMany({ where: { messageId, claimId: correlationId, status: "RUNNING" },
         data: { status: answer.ok ? "SUCCEEDED" : "FAILED" } });
@@ -73,12 +81,13 @@ export async function requestBotReply(req: AuthenticatedRequest, res: Response) 
         await tx.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
         await publish({ type: "NEW_MESSAGE", conversationId, messageId: reply.id }, tx);
       }
+      await publish({ ...activity, type: "BOT_FINISHED" }, tx);
     });
-    await stopTyping();
     return res.json({ status: answer.ok ? "completed" : "unavailable" });
   } catch {
     console.error("aetherbot", { correlationId, category: "request_lifecycle", durationMs: Date.now() - started });
-    await stopTyping();
+    if (claimed && conversationId) await publish({ type: "BOT_FINISHED", conversationId, messageId, requestId: correlationId })
+      .catch(() => console.warn("aetherbot", { correlationId, category: "typing_cleanup" }));
     return res.status(503).json({ error: "AetherBot is temporarily unavailable.", correlationId });
   } finally {
     console.info("aetherbot_request", { correlationId, durationMs: Date.now() - started, claimed });

@@ -3,10 +3,11 @@ import { BrandLogo } from "../components/BrandLogo";
 import { API_BASE_URL } from "../config/api";
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
+import { message } from "antd";
+import type { UserProfile } from "../context/AuthContext";
 import {
   ArrowLeft,
   User,
-  Check,
   Loader2,
   Camera,
   Globe,
@@ -42,27 +43,14 @@ import {
   TextArea,
   GridTwoColumns,
   ErrorAlert,
-  SuccessAlert,
   ActionFooter,
   SubmitButton,
 } from "./ProfilePage.styles.js";
 
-export interface UserProfileData {
-  id: string;
-  username: string;
-  email: string;
-  avatarUrl?: string;
-  bio?: string;
-  githubUrl?: string;
-  linkedinUrl?: string;
-  websiteUrl?: string;
-  instagramUrl?: string;
-}
-
 interface ProfilePageProps {
-  currentUser: UserProfileData;
+  currentUser: UserProfile;
   onBack: () => void;
-  onProfileUpdated: (updatedUser: Partial<UserProfileData>) => void;
+  onProfileUpdated: (updatedUser: UserProfile) => void;
 }
 
 export const ProfilePage: React.FC<ProfilePageProps> = ({
@@ -84,7 +72,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   );
 
   const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -100,7 +87,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       setWebsiteUrl(currentUser.websiteUrl || "");
       setInstagramUrl(currentUser.instagramUrl || "");
     }
-  }, [currentUser?.id]);
+  }, [currentUser]);
 
   const handleAvatarClick = () => {
     fileInputRef.current?.click();
@@ -151,7 +138,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setSuccess(false);
 
     if (!username.trim() || !email.trim()) {
       setError("Username and Email are required fields.");
@@ -172,33 +158,14 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     };
 
     try {
-      const response = await axios.patch(
+      const { data } = await axios.patch<{ user: UserProfile }>(
         `${API_BASE_URL}/users/profile`,
         payload,
         { withCredentials: true },
       );
 
-      const serverUser = response.data?.user || response.data || {};
-
-      const finalInstagramUrl = serverUser.instagramUrl || payload.instagramUrl;
-
-      const normalizedUser: UserProfileData = {
-        id: serverUser.id || currentUser.id,
-        username: serverUser.username || payload.username,
-        email: serverUser.email || payload.email,
-        avatarUrl: serverUser.avatarUrl || payload.avatarUrl,
-        bio: serverUser.bio || payload.bio,
-        githubUrl: serverUser.githubUrl || payload.githubUrl,
-        linkedinUrl: serverUser.linkedinUrl || payload.linkedinUrl,
-        websiteUrl: serverUser.websiteUrl || payload.websiteUrl,
-        instagramUrl: finalInstagramUrl,
-      };
-
-      setInstagramUrl(finalInstagramUrl);
-      onProfileUpdated(normalizedUser);
-
-      setSuccess(true);
-      setTimeout(() => setSuccess(false), 3000);
+      onProfileUpdated(data.user);
+      message.success({ key: "profile-update", content: "Profile updated." });
     } catch (err: any) {
       setError(err.response?.data?.error || "Failed to update profile.");
     } finally {
@@ -257,12 +224,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           <Form onSubmit={handleSave}>
             {error && <ErrorAlert>{error}</ErrorAlert>}
 
-            {success && (
-              <SuccessAlert>
-                <Check size={16} /> Profile updated successfully!
-              </SuccessAlert>
-            )}
-
             <SectionTitle>Basic Info</SectionTitle>
 
             <GridTwoColumns>
@@ -318,17 +279,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               <FormGroup>
                 <Label htmlFor="githubInput">GitHub</Label>
                 <InputWrapper>
-                  <GithubOutlined
-                    style={{
-                      position: "absolute",
-                      left: 12,
-                      color: "var(--muted)",
-                      fontSize: 18,
-                    }}
-                  />
+                  <GithubOutlined aria-hidden="true" />
                   <Input
                     id="githubInput"
-                    type="url"
+                    type="text" inputMode="url" autoComplete="url"
                     value={githubUrl}
                     onChange={(e) => setGithubUrl(e.target.value)}
                     placeholder="https://github.com/username"
@@ -339,17 +293,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               <FormGroup>
                 <Label htmlFor="instagramInput">Instagram</Label>
                 <InputWrapper>
-                  <InstagramOutlined
-                    style={{
-                      position: "absolute",
-                      left: 12,
-                      color: "var(--muted)",
-                      fontSize: 18,
-                    }}
-                  />
+                  <InstagramOutlined aria-hidden="true" />
                   <Input
                     id="instagramInput"
-                    type="url"
+                    type="text" inputMode="url" autoComplete="url"
                     value={instagramUrl}
                     onChange={(e) => setInstagramUrl(e.target.value)}
                     placeholder="https://instagram.com/username"
@@ -362,17 +309,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               <FormGroup>
                 <Label htmlFor="linkedinInput">LinkedIn</Label>
                 <InputWrapper>
-                  <LinkedinOutlined
-                    style={{
-                      position: "absolute",
-                      left: 12,
-                      color: "var(--muted)",
-                      fontSize: 18,
-                    }}
-                  />
+                  <LinkedinOutlined aria-hidden="true" />
                   <Input
                     id="linkedinInput"
-                    type="url"
+                    type="text" inputMode="url" autoComplete="url"
                     value={linkedinUrl}
                     onChange={(e) => setLinkedinUrl(e.target.value)}
                     placeholder="https://linkedin.com/in/username"
@@ -386,7 +326,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   <Globe size={18} />
                   <Input
                     id="websiteInput"
-                    type="url"
+                    type="text" inputMode="url" autoComplete="url"
                     value={websiteUrl}
                     onChange={(e) => setWebsiteUrl(e.target.value)}
                     placeholder="https://yourwebsite.com"

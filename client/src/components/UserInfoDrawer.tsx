@@ -1,4 +1,4 @@
-import { BotAvatar } from "./BrandLogo";
+import { BotAvatar } from "./BotAvatar";
 import React, { useMemo } from "react";
 import { Drawer, Tag, Button } from "antd";
 import {

@@ -2,6 +2,7 @@ import express from "express";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
+import { Prisma } from "@prisma/client";
 import jwt from "jsonwebtoken";
 import cors from "cors";
 import apiRoutes from "./routes/apiRoutes.js";
@@ -31,7 +32,7 @@ server.on("upgrade", (req, stream, head) => {
 
 async function expireSessions() {
   const expired = await prisma.$queryRaw<{ userId: string }[]>`
-    DELETE FROM "SocketSession" WHERE "expiresAt" <= CURRENT_TIMESTAMP RETURNING "userId"`;
+    DELETE FROM "SocketSession" WHERE "expiresAt" <= (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') RETURNING "userId"`;
   for (const id of new Set(expired.map(row => row.userId))) await presenceChanged(id);
 }
 
@@ -98,9 +99,17 @@ wss.on("connection", (socket: ChatSocket, req) => {
       const event = JSON.parse(raw.toString());
       try {
         await handleMessage(socket, event);
-      } catch {
-        const { conversationId, clientMsgId } = event.payload ?? {};
-        socket.send(JSON.stringify({ type: "MESSAGE_ERROR", payload: { conversationId, clientMsgId } }));
+      } catch (error) {
+        const { conversationId, clientMsgId, attemptId } = event.payload ?? {};
+        if (event.type === "SEND_MESSAGE") {
+          socket.send(JSON.stringify({ type: "MESSAGE_ERROR", payload: { conversationId, clientMsgId, attemptId } }));
+        } else {
+          const databaseFailure = error instanceof Prisma.PrismaClientKnownRequestError ? error : undefined;
+          console.warn("WebSocket room or presence operation failed", {
+            type: event.type, code: databaseFailure?.code, model: databaseFailure?.meta?.modelName,
+          });
+          socket.close(1012, "Reconnect to sync");
+        }
       }
     }).catch(() => socket.close(1007, "Invalid chat packet"));
   });

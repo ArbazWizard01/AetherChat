@@ -1,4 +1,4 @@
-import { BotAvatar } from "./BrandLogo";
+import { BotAvatar } from "./BotAvatar";
 import React, { useState } from "react";
 import { Dropdown, type MenuProps, message } from "antd";
 import {

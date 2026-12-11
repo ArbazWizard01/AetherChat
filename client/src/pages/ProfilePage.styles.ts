@@ -191,15 +191,18 @@ export const InputWrapper = styled.div`
   display: flex;
   align-items: center;
 
-  svg {
+  > svg, > .anticon {
     position: absolute;
-    left: 12px;
+    inset-inline-start: 12px;
     color: var(--muted);
+    font-size: 18px;
+    pointer-events: none;
   }
 `;
 
 export const Input = styled.input`
   width: 100%;
+  min-width: 0;
   height: 42px;
   padding: 0 16px 0 40px;
   border: 1px solid var(--border);
@@ -240,7 +243,7 @@ export const TextArea = styled.textarea`
 
 export const GridTwoColumns = styled.div`
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 
   @media (max-width: 600px) {
@@ -254,18 +257,6 @@ export const ErrorAlert = styled.div`
   padding: 10px 14px;
   border-radius: 8px;
   color: #ff4d4f;
-  font-size: 13px;
-`;
-
-export const SuccessAlert = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background-color: var(--success-soft);
-  border: 1px solid #b7eb8f;
-  padding: 10px 14px;
-  border-radius: 8px;
-  color: #52c41a;
   font-size: 13px;
 `;
 

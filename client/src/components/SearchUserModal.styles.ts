@@ -76,10 +76,11 @@ export const SearchInputWrapper = styled.div`
   display: flex;
   align-items: center;
 
-  svg {
+  > svg {
     position: absolute;
     left: 12px;
     color: var(--muted);
+    pointer-events: none;
   }
 `;
 
@@ -102,18 +103,21 @@ export const SearchInput = styled.input`
 
 export const ClearSearchButton = styled.button`
   position: absolute;
-  right: 10px;
+  right: 5px;
   border: none;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  padding: 2px;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
 
   &:hover {
     color: var(--text);
+    background: var(--surface-2);
   }
 `;
 
