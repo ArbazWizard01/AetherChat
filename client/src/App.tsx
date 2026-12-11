@@ -1,5 +1,9 @@
-import { lazy, Suspense } from "react";
+import { useAppViewport } from "./hooks/useAppViewport";
+import { BrandLogo } from "./components/BrandLogo";
+import { lazy, Suspense, useState } from "react";
 import styled from "styled-components";
+import { Button } from "antd";
+import { UserAddOutlined } from "@ant-design/icons";
 import {
   BrowserRouter,
   Routes,
@@ -17,10 +21,11 @@ import { ProfilePage } from "./pages/ProfilePage.js";
 
 const AppContainer = styled.div`
   display: flex;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--surface);
 `;
 
 const SidebarWrapper = styled.div<{ $hideOnMobile: boolean }>`
@@ -35,6 +40,8 @@ const SidebarWrapper = styled.div<{ $hideOnMobile: boolean }>`
 
 const MainContentWrapper = styled.div<{ $hideOnMobile: boolean }>`
   flex: 1;
+  min-width: 0;
+  min-height: 0;
   height: 100%;
   display: flex;
 
@@ -49,11 +56,15 @@ const EmptyStatePlaceholder = styled.div`
   display: flex;
   justify-content: center;
   align-items: center;
-  background: #f7f9fa;
-  color: #8c8c8c;
+  flex-direction: column;
+  gap: 16px;
+  background: radial-gradient(ellipse at 50% 32%, var(--accent-soft), transparent 55%), var(--surface-2);
+  color: var(--muted);
   font-size: 16px;
   padding: 20px;
   text-align: center;
+  h1 { color: var(--text); font-size: clamp(24px, 4vw, 38px); margin: 0; letter-spacing: -0.04em; }
+  p { max-width: 35ch; margin: 0 0 4px; line-height: 1.6; }
 `;
 
 interface ActiveChatDetails {
@@ -62,9 +73,11 @@ interface ActiveChatDetails {
 }
 
 function ChatLayout() {
+  useAppViewport();
   const { conversationId } = useParams<{ conversationId?: string }>();
   const navigate = useNavigate();
   const location = useLocation();
+  const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
 
   const locationState = (location.state as ActiveChatDetails) || {};
 
@@ -99,6 +112,8 @@ function ChatLayout() {
               : undefined
           }
           onOpenProfile={() => navigate("/profile")}
+          isSearchModalOpen={isSearchModalOpen}
+          onSearchModalChange={setIsSearchModalOpen}
         />
       </SidebarWrapper>
 
@@ -113,8 +128,12 @@ function ChatLayout() {
           />
         ) : (
           <EmptyStatePlaceholder>
-            Select a dialogue or group channel from the menu list to start
-            streaming.
+            <BrandLogo wordmark={false} size={62} />
+            <h1>Welcome to AetherChat</h1>
+            <p>Pick a chat from the sidebar or find someone to talk to.</p>
+            <Button type="primary" size="large" icon={<UserAddOutlined />} onClick={() => setIsSearchModalOpen(true)}>
+              Start a conversation
+            </Button>
           </EmptyStatePlaceholder>
         )}
       </MainContentWrapper>
@@ -123,25 +142,17 @@ function ChatLayout() {
 }
 
 function ProfileRoute() {
-  const { user, updateUser } = useAuth();
+  useAppViewport();
+  const { user, updateUser, loading } = useAuth();
   const navigate = useNavigate();
 
+  if (loading) return <div className="app-loading" role="status">Loading profile…</div>;
+  if (!user) return <Navigate to="/chat" replace />;
   return (
     <ProfilePage
-      currentUser={{
-        id: user?.id || "",
-        username: typeof user?.username === "string" ? user.username : "",
-        email: user?.email || "",
-        avatarUrl: user?.avatarUrl || "",
-        bio: user?.bio || "",
-        githubUrl: user?.githubUrl || "",
-        linkedinUrl: user?.linkedinUrl || "",
-        websiteUrl: user?.websiteUrl || "",
-      }}
+      currentUser={user}
       onBack={() => navigate("/chat")}
-      onProfileUpdated={(updatedData) => {
-        if (updateUser) updateUser(updatedData);
-      }}
+      onProfileUpdated={updateUser}
     />
   );
 }
@@ -155,11 +166,7 @@ function App() {
     <BrowserRouter>
       <Suspense
         fallback={
-          <div
-            style={{ background: "#070a12", minHeight: "100vh" }}
-            role="status"
-            aria-label="Loading page"
-          />
+          <div className="app-loading" role="status"><BrandLogo />Loading AetherChat...</div>
         }
       >
         <Routes>
@@ -174,12 +181,12 @@ function App() {
               token ? (
                 <Navigate to="/chat" replace />
               ) : (
-                <AuthView initialMode="register" />
+                <AuthView key="register" initialMode="register" />
               )
             }
           />
           <Route path="/chat" element={token ? <ChatLayout /> : <AuthView />} />
-          <Route path="/chat/:conversationId" element={<ChatLayout />} />
+          <Route path="/chat/:conversationId" element={token ? <ChatLayout /> : <AuthView />} />
           <Route
             path="/profile"
             element={token ? <ProfileRoute /> : <AuthView />}

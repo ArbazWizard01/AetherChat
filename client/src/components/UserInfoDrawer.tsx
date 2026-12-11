@@ -1,3 +1,4 @@
+import { BotAvatar } from "./BotAvatar";
 import React, { useMemo } from "react";
 import { Drawer, Tag, Button } from "antd";
 import {
@@ -81,13 +82,13 @@ export const UserInfoDrawer: React.FC<UserInfoDrawerProps> = ({
       destroyOnClose
     >
       <DrawerProfileHeader>
-        <DrawerAvatar
+        {username === "AetherBot" ? <BotAvatar size={80} /> : <DrawerAvatar
           size={96}
           src={peerDetails?.avatarUrl}
           icon={<UserOutlined />}
         >
           {!peerDetails?.avatarUrl && username.charAt(0).toUpperCase()}
-        </DrawerAvatar>
+        </DrawerAvatar>}
 
         <DrawerUsername>{username}</DrawerUsername>
 
@@ -95,8 +96,8 @@ export const UserInfoDrawer: React.FC<UserInfoDrawerProps> = ({
           {peerDetails?.email ? peerDetails.email : "No email provided"}
         </DrawerEmail>
 
-        <Tag color={isPeerOnline ? "green" : "default"}>
-          {isPeerOnline ? "Online" : "Offline"}
+        <Tag color={username === "AetherBot" ? "blue" : isPeerOnline ? "green" : "default"}>
+          {username === "AetherBot" ? "AI Assistant" : isPeerOnline ? "Online" : "Offline"}
         </Tag>
       </DrawerProfileHeader>
 

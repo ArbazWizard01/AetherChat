@@ -22,6 +22,7 @@ model User {
   lastSeen     DateTime @default(now())
   createdAt    DateTime @default(now())
 
+  aiRequests       AiRequest[]
   reactions        MessageReaction[]
   sessions         SocketSession[]
   memberships      ConversationMember[]
@@ -84,6 +85,8 @@ model ContactRequest {
 model Message {
   id             String        @id @default(uuid())
   text           String
+  clientMsgId    String?
+  aiRequest      AiRequest?
   userId         String
   conversationId String
   status         MessageStatus @default(SENT)
@@ -100,6 +103,7 @@ model Message {
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, clientMsgId])
   @@index([conversationId, createdAt(sort: Desc)])
   @@index([userId])
 }
@@ -124,4 +128,16 @@ model MessageReaction {
   user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([messageId, userId])
+}
+
+model AiRequest {
+  messageId String @id
+  userId String
+  status String @default("RUNNING")
+  claimId String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, createdAt])
 }

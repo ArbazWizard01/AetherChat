@@ -2,6 +2,7 @@ import { useSocket } from "../context/SocketContext";
 import { API_BASE_URL } from "../config/api";
 import React, { useState, useEffect, useCallback } from "react";
 import axios from "axios";
+import { message } from "antd";
 import { Check, X, Clock, Loader2, Inbox, Send } from "lucide-react";
 
 import {
@@ -95,8 +96,9 @@ export const PendingRequests: React.FC<PendingRequestsProps> = ({
       if (onContactAccepted) {
         onContactAccepted();
       }
+      message.success({ key: requestId, content: "Contact added." });
     } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to accept contact request.");
+      message.error({ key: requestId, content: err.response?.data?.error || "Failed to accept contact request." });
     } finally {
       setActionLoadingIds((prev) => ({ ...prev, [requestId]: false }));
     }
@@ -119,8 +121,9 @@ export const PendingRequests: React.FC<PendingRequestsProps> = ({
       } else {
         setOutgoing((prev) => prev.filter((item) => item.id !== requestId));
       }
+      message.info({ key: requestId, content: type === "incoming" ? "Request declined." : "Request cancelled." });
     } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to process request.");
+      message.error({ key: requestId, content: err.response?.data?.error || "Failed to process request." });
     } finally {
       setActionLoadingIds((prev) => ({ ...prev, [requestId]: false }));
     }

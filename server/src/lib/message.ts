@@ -10,7 +10,7 @@ export function formatMessage(msg: Prisma.MessageGetPayload<{ include: typeof me
   const reactions: Record<string, string[]> = Object.create(null);
   for (const { emoji, user } of msg.reactions) (reactions[emoji] ??= []).push(user.username);
   return {
-    id: msg.id, conversationId: msg.conversationId, userId: msg.userId,
+    id: msg.id, conversationId: msg.conversationId, userId: msg.userId, clientMsgId: msg.clientMsgId,
     user: msg.user.username, avatarUrl: msg.user.avatarUrl, timeStamp: msg.createdAt,
     text: msg.text, status: msg.status, type: msg.isSystem ? "SYSTEM" : "USER",
     isSystem: msg.isSystem, isEdited: msg.isEdited, isPinned: msg.isPinned, reactions,

@@ -15,7 +15,7 @@ export type IncomingEvent =
   | { type: "JOIN_ROOM"; payload: Omit<EventPayload, "text" | "replyTo"> }
   | {
       type: "SEND_MESSAGE";
-      payload: Omit<EventPayload, "text"> & { text: string; clientMsgId?: string };
+      payload: Omit<EventPayload, "text"> & { text: string; clientMsgId?: string; attemptId?: string };
     }
   | { type: "TYPING_START"; payload: Omit<EventPayload, "text" | "replyTo"> }
   | { type: "TYPING_STOP"; payload: Omit<EventPayload, "text" | "replyTo"> };

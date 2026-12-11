@@ -3,7 +3,7 @@
   "framework": null,
   "buildCommand": "npm run build",
   "outputDirectory": "public",
-  "functions": { "api/server.ts": { "includeFiles": "node_modules/.prisma/client/**" } },
+  "functions": { "api/server.ts": { "maxDuration": 90, "includeFiles": "node_modules/.prisma/client/**" } },
   "rewrites": [
     { "source": "/health", "destination": "/api/server" },
     { "source": "/api/:path*", "destination": "/api/server" }

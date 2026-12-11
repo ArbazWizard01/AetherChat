@@ -10,7 +10,7 @@ export const ModalOverlay = styled.div`
   top: 0;
   left: 0;
   width: 100vw;
-  height: 100vh;
+  height: 100%;
   background-color: rgba(0, 0, 0, 0.45);
   display: flex;
   align-items: center;
@@ -22,12 +22,12 @@ export const ModalOverlay = styled.div`
 export const ModalContainer = styled.div`
   width: 100%;
   max-width: 480px;
-  background: #ffffff;
+  background: var(--surface);
   border-radius: 12px;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
   display: flex;
   flex-direction: column;
-  max-height: 80vh;
+  max-height: min(80dvh, calc(var(--app-height, 100dvh) - 32px));
   overflow: hidden;
   margin: 16px;
 `;
@@ -37,20 +37,20 @@ export const ModalHeader = styled.div`
   align-items: center;
   justify-content: space-between;
   padding: 18px 20px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--border);
 `;
 
 export const ModalTitle = styled.h2`
   font-size: 16px;
   font-weight: 600;
-  color: #1f1f1f;
+  color: var(--text);
   margin: 0;
 `;
 
 export const CloseButton = styled.button`
   border: none;
   background: transparent;
-  color: #8c8c8c;
+  color: var(--muted);
   cursor: pointer;
   padding: 4px;
   border-radius: 6px;
@@ -60,15 +60,15 @@ export const CloseButton = styled.button`
   transition: all 0.2s ease;
 
   &:hover {
-    background-color: #f5f5f5;
-    color: #1f1f1f;
+    background-color: var(--surface-2);
+    color: var(--text);
   }
 `;
 
 export const SearchSection = styled.div`
   padding: 16px 20px;
-  background-color: #fafafa;
-  border-bottom: 1px solid #f0f0f0;
+  background-color: var(--surface-2);
+  border-bottom: 1px solid var(--border);
 `;
 
 export const SearchInputWrapper = styled.div`
@@ -76,10 +76,11 @@ export const SearchInputWrapper = styled.div`
   display: flex;
   align-items: center;
 
-  svg {
+  > svg {
     position: absolute;
     left: 12px;
-    color: #8c8c8c;
+    color: var(--muted);
+    pointer-events: none;
   }
 `;
 
@@ -87,10 +88,10 @@ export const SearchInput = styled.input`
   width: 100%;
   height: 40px;
   padding: 0 36px 0 38px;
-  border: 1px solid #d9d9d9;
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 14px;
-  color: #1f1f1f;
+  color: var(--text);
   outline: none;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 
@@ -102,18 +103,21 @@ export const SearchInput = styled.input`
 
 export const ClearSearchButton = styled.button`
   position: absolute;
-  right: 10px;
+  right: 5px;
   border: none;
   background: transparent;
-  color: #8c8c8c;
+  color: var(--muted);
   cursor: pointer;
-  padding: 2px;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
 
   &:hover {
-    color: #434343;
+    color: var(--text);
+    background: var(--surface-2);
   }
 `;
 
@@ -137,11 +141,11 @@ export const UserCard = styled.div`
   justify-content: space-between;
   padding: 10px 12px;
   border-radius: 8px;
-  border: 1px solid #f0f0f0;
+  border: 1px solid var(--border);
   transition: background-color 0.2s ease;
 
   &:hover {
-    background-color: #fafafa;
+    background-color: var(--surface-2);
   }
 `;
 
@@ -185,12 +189,12 @@ export const UserDetails = styled.div`
 export const Username = styled.span`
   font-size: 14px;
   font-weight: 500;
-  color: #1f1f1f;
+  color: var(--text);
 `;
 
 export const UserEmail = styled.span`
   font-size: 12px;
-  color: #8c8c8c;
+  color: var(--muted);
 `;
 
 export const ActionButton = styled.button`
@@ -209,7 +213,7 @@ export const ActionButton = styled.button`
   transition: background-color 0.2s ease;
 
   &:hover:not(:disabled) {
-    background-color: #096dd9;
+    background-color: var(--accent);
   }
 
   &:disabled {
@@ -234,21 +238,21 @@ export const StatusBadge = styled.div<{ $type: "friend" | "pending" | "sent" }>`
   ${(props) =>
     props.$type === "friend" &&
     `
-    background-color: #e6f7ff;
+    background-color: var(--accent-soft);
     color: #1890ff;
   `}
 
   ${(props) =>
     props.$type === "pending" &&
     `
-    background-color: #fff7e6;
+    background-color: var(--accent-soft);
     color: #fa8c16;
   `}
 
   ${(props) =>
     props.$type === "sent" &&
     `
-    background-color: #f6ffed;
+    background-color: var(--success-soft);
     color: #52c41a;
   `}
 `;
@@ -261,7 +265,7 @@ export const EmptyState = styled.div`
   height: 100%;
   min-height: 200px;
   gap: 12px;
-  color: #bfbfbf;
+  color: var(--muted);
   font-size: 14px;
 
   .spinner {

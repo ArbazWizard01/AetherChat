@@ -1,11 +1,12 @@
+import { BrandLogo } from "./BrandLogo";
+import { BotAvatar } from "./BotAvatar";
 import { API_BASE_URL } from "../config/api";
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Badge, Typography, Button, Avatar, Spin, Modal, message } from "antd";
 import {
   MessageOutlined,
   TeamOutlined,
   LogoutOutlined,
-  ThunderboltFilled,
   SettingOutlined,
   PlusOutlined,
   DeleteOutlined,
@@ -54,6 +55,8 @@ interface SidebarViewProps {
   onSelectChat: (id: string | null, name: string, isGroup?: boolean) => void;
   onResolveChat?: (name: string, isGroup: boolean) => void;
   onOpenProfile: () => void;
+  isSearchModalOpen: boolean;
+  onSearchModalChange: (open: boolean) => void;
 }
 
 const getChatTitle = (item: any, currentUserId?: string): string => {
@@ -116,19 +119,22 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
   onSelectChat,
   onResolveChat,
   onOpenProfile,
+  isSearchModalOpen,
+  onSearchModalChange,
 }) => {
   const { user, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<ChatTab>("messages");
   const [conversations, setConversations] = useState<any[]>([]);
-  const [loading, setLoading] = useState<boolean>(false);
+  const [loading, setLoading] = useState(true);
 
-  const [isSearchModalOpen, setIsSearchModalOpen] = useState<boolean>(false);
   const [isPendingModalOpen, setIsPendingModalOpen] = useState<boolean>(false);
   const [pendingCount, setPendingCount] = useState<number>(0);
 
   const [isCreateGroupOpen, setIsCreateGroupOpen] = useState<boolean>(false);
 
+  const listRequest = useRef(0);
   const fetchConversations = useCallback(async () => {
+    const request = ++listRequest.current;
     try {
       const response = await axios.get(
         `${API_BASE_URL}/conversations`,
@@ -136,26 +142,15 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
       );
       const data: any[] = response.data || [];
 
-      const synced = data.map((c) =>
-        c.id === selectedChatId ? { ...c, unreadCount: 0 } : c,
-      );
-      setConversations(synced);
+      if (request === listRequest.current) {
+        setConversations(Array.from(new Map(data.map(item => [item.id, item])).values()));
+      }
     } catch (err) {
       console.error("Failed to sync conversations from database.", err);
     }
-  }, [selectedChatId]);
+  }, []);
 
   const { socket } = useSocket();
-  useEffect(() => {
-    if (!socket) return;
-    const refresh = (event: MessageEvent) => {
-      if (["NEW_MESSAGE", "ONLINE_USERS", "MESSAGES_READ", "MESSAGES_DELIVERED", "CONVERSATIONS_CHANGED", "MESSAGE_EDITED", "MESSAGE_DELETED", "MESSAGE_UPDATED", "FRIEND_REQUEST_ACCEPTED"].includes(JSON.parse(event.data).type)) {
-        void fetchConversations();
-      }
-    };
-    socket.addEventListener("message", refresh);
-    return () => socket.removeEventListener("message", refresh);
-  }, [socket, fetchConversations]);
 
   const fetchPendingCount = useCallback(async () => {
     try {
@@ -172,29 +167,27 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
 
   useEffect(() => {
     const refresh = (event: MessageEvent) => {
-      if (JSON.parse(event.data).type.startsWith("FRIEND_REQUEST_")) void fetchPendingCount();
+      const { type } = JSON.parse(event.data);
+      if (typeof type !== "string") return;
+      if (type.startsWith("FRIEND_REQUEST_")) void fetchPendingCount();
+      if (["NEW_MESSAGE", "ONLINE_USERS", "MESSAGES_READ", "MESSAGES_DELIVERED", "CONVERSATIONS_CHANGED",
+        "MESSAGE_EDITED", "MESSAGE_DELETED", "MESSAGE_UPDATED"].includes(type)) void fetchConversations();
     };
     socket?.addEventListener("message", refresh);
     return () => socket?.removeEventListener("message", refresh);
-  }, [socket, fetchPendingCount]);
+  }, [socket, fetchConversations, fetchPendingCount]);
 
   useEffect(() => {
-    setLoading(true);
-    Promise.all([fetchConversations(), fetchPendingCount()]).finally(() =>
-      setLoading(false),
-    );
-  }, [activeTab, fetchConversations, fetchPendingCount, socket]);
+    let active = true;
+    void fetchConversations().finally(() => { if (active) setLoading(false); });
+    void fetchPendingCount();
+    return () => { active = false; };
+  }, [fetchConversations, fetchPendingCount, socket]);
 
-  // AUTO-RESET: Clear selection if current user has no access to selectedChatId
   useEffect(() => {
-    if (!loading && selectedChatId) {
-      const selected = conversations.find((c) => c.id === selectedChatId);
-      if (selected) onResolveChat?.(getChatTitle(selected, user?.id), selected.isGroup);
-      else {
-        onSelectChat(null, "");
-      }
-    }
-  }, [conversations, selectedChatId, loading, onSelectChat, onResolveChat, user?.id]);
+    const selected = conversations.find(c => c.id === selectedChatId);
+    if (selected) onResolveChat?.(getChatTitle(selected, user?.id), selected.isGroup);
+  }, [conversations, selectedChatId, onResolveChat, user?.id]);
 
   const handleSelectChat = async (
     id: string,
@@ -206,6 +199,7 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
     );
 
     onSelectChat(id, name, isGroup);
+    if (socket?.readyState === WebSocket.OPEN) return;
 
     try {
       await axios.patch(
@@ -244,8 +238,9 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
     });
   };
 
-  const directMessages = conversations.filter((c) => !c.isGroup);
-  const groupChats = conversations.filter((c) => c.isGroup);
+  const displayConversations = conversations.map(item => item.id === selectedChatId ? { ...item, unreadCount: 0 } : item);
+  const directMessages = displayConversations.filter(c => !c.isGroup);
+  const groupChats = displayConversations.filter(c => c.isGroup);
 
   const totalUnreadMessages = directMessages.reduce(
     (sum, item) => sum + (item.unreadCount || 0),
@@ -269,7 +264,7 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
     <SidebarContainer>
       <BrandHeader>
         <BrandTitle>
-          <ThunderboltFilled style={{ color: "#1890ff" }} /> AetherChat
+          <BrandLogo />
         </BrandTitle>
       </BrandHeader>
 
@@ -287,7 +282,7 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
           <Button
             type="text"
             icon={<UserAddOutlined style={{ fontSize: "16px" }} />}
-            onClick={() => setIsSearchModalOpen(true)}
+            onClick={() => onSearchModalChange(true)}
             title="Search & Add Users"
           />
 
@@ -371,12 +366,15 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
 
       <ListWrapper>
         {loading ? (
-          <StateContainer>
-            <Spin />
+          <StateContainer role="status">
+            <Spin /> Loading conversations…
           </StateContainer>
         ) : activeTab === "messages" ? (
           directMessages.length === 0 ? (
-            <StateContainer>No messages found</StateContainer>
+            <StateContainer>
+              <span>No conversations yet.</span>
+              <Button icon={<UserAddOutlined />} onClick={() => onSearchModalChange(true)}>Add a contact</Button>
+            </StateContainer>
           ) : (
             directMessages.map((item) => {
               const chatTitle = getChatTitle(item, user?.id);
@@ -391,22 +389,22 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
                   onClick={() => handleSelectChat(item.id, chatTitle, false)}
                 >
                   <Badge
-                    dot
+                    dot={chatTitle !== "AetherBot"}
                     status={item.isOnline ? "success" : "default"}
                     offset={[-2, 32]}
                   >
-                    <Avatar
+                    {chatTitle === "AetherBot" ? <BotAvatar /> : <Avatar
                       src={peerAvatar}
                       style={{ backgroundColor: "#1890ff" }}
                     >
                       {!peerAvatar && itemInitial}
-                    </Avatar>
+                    </Avatar>}
                   </Badge>
 
                   <ItemContentWrapper>
                     <ChatTitleRow>
                       <Text strong style={{ maxWidth: "130px" }}>
-                        {chatTitle}
+                        {chatTitle}{chatTitle === "AetherBot" && <small style={{ display: "block", color: "var(--muted)", fontWeight: 400 }}>AI Assistant</small>}
                       </Text>
                       <TimeText>
                         {renderRowTimestamp(item.lastMessageTime)}
@@ -485,7 +483,11 @@ export const SidebarView: React.FC<SidebarViewProps> = ({
 
       <SearchUserModal
         isOpen={isSearchModalOpen}
-        onClose={() => setIsSearchModalOpen(false)}
+        onClose={() => onSearchModalChange(false)}
+        onContactAdded={() => {
+          setActiveTab("messages");
+          void fetchConversations();
+        }}
       />
 
       <Modal

@@ -32,7 +32,7 @@ export const FieldGroup = styled.div`
 
 export const Label = styled.label`
   font-weight: 500;
-  color: #262626;
+  color: var(--text);
 `;
 
 export const MemberSelect = styled(Select)`

@@ -1,3 +1,4 @@
+import { secureDatabaseUrl } from "./databaseUrl.js";
 import { messageDetails, formatMessage } from "./message.js";
 import pg from "pg";
 import { WebSocket, type WebSocketServer } from "ws";
@@ -17,11 +18,13 @@ type ContactNotice = { type: "CONVERSATIONS_CHANGED" | "FRIEND_REQUEST_RECEIVED"
 
 type Notice = {
   type: "NEW_MESSAGE" | "MESSAGES_READ" | "MESSAGES_DELIVERED" | "ONLINE_USERS" |
-    "USER_TYPING" | "USER_STOPPED_TYPING" | "CONVERSATIONS_CHANGED" | "MESSAGE_EDITED" | "MESSAGE_UPDATED" | "MESSAGE_DELETED";
+    "USER_TYPING" | "USER_STOPPED_TYPING" | "CONVERSATIONS_CHANGED" | "MESSAGE_EDITED" | "MESSAGE_UPDATED" | "MESSAGE_DELETED" |
+    "BOT_THINKING" | "BOT_TYPING" | "BOT_FINISHED";
   conversationId: string;
   userId?: string;
   messageId?: string;
-  clientMsgId?: string;
+  requestId?: string;
+  expiresAt?: number;
 };
 
 export async function publish(event: Notice | ContactNotice, db: Prisma.TransactionClient = prisma) {
@@ -76,7 +79,12 @@ async function dispatch(wss: WebSocketServer, event: Notice | ContactNotice) {
     const msg = await prisma.message.findFirst({ where: { id: event.messageId, conversationId },
       include: messageDetails });
     if (!msg) return;
-    payload = { ...formatMessage(msg), clientMsgId: event.clientMsgId };
+    const conversation = type === "NEW_MESSAGE" ? await prisma.conversation.findUnique({ where: { id: conversationId }, select: { isGroup: true } }) : null;
+    payload = { ...formatMessage(msg),
+      requestsBot: type === "NEW_MESSAGE" && !msg.isSystem && msg.user.username !== "AetherBot" && (
+        /@aetherbot\b/i.test(msg.text) || msg.replyTo?.user.username === "AetherBot" ||
+        (!conversation?.isGroup && members.some(m => m.user.username === "AetherBot"))
+      ) };
   } else if (type === "ONLINE_USERS") {
     payload.users = members.filter(m => m.user.sessions.length).map(m => m.user.username);
   } else if (type === "USER_TYPING" || type === "USER_STOPPED_TYPING") {
@@ -85,6 +93,8 @@ async function dispatch(wss: WebSocketServer, event: Notice | ContactNotice) {
       // AetherBot can also be mentioned in groups it has not joined.
       payload.username = (await prisma.user.findUnique({ where: { id: userId }, select: { username: true } }))?.username;
     }
+  } else if (type.startsWith("BOT_")) {
+    payload = { conversationId, requestId: event.requestId, messageId: event.messageId, expiresAt: event.expiresAt };
   } else if (type === "MESSAGE_DELETED") payload.id = event.messageId;
   const packet = JSON.stringify({ type, payload });
   for (const socket of recipients) {
@@ -115,7 +125,7 @@ export function notificationListener(wss: WebSocketServer) {
   return {
     start() {
       if (starting) return starting;
-      const connectionString = process.env.DIRECT_URL || process.env.DATABASE_URL_UNPOOLED || databaseUrl;
+      const connectionString = secureDatabaseUrl(process.env.DIRECT_URL || process.env.DATABASE_URL_UNPOOLED || databaseUrl);
       if (new URL(connectionString).hostname.split(".")[0].endsWith("-pooler")) {
         throw new Error("DIRECT_URL or DATABASE_URL_UNPOOLED requires a direct Neon endpoint for LISTEN");
       }

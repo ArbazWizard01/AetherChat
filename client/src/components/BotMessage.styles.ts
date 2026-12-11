@@ -6,7 +6,8 @@ export const BotContainer = styled.div`
   gap: 10px;
   align-items: flex-start;
   margin: 12px 0;
-  max-width: 85%;
+  width: fit-content;
+  max-width: min(85%, 640px);
   min-width: 0; 
   box-sizing: border-box;
 
@@ -14,6 +15,8 @@ export const BotContainer = styled.div`
     max-width: 95%;
   }
 
+  @media (hover: none) { .bot-action-trigger { opacity: 1; visibility: visible; } }
+  &:focus-within .bot-action-trigger { opacity: 1; visibility: visible; }
   &:hover .bot-action-trigger {
     opacity: 1;
     visibility: visible;
@@ -22,14 +25,14 @@ export const BotContainer = styled.div`
 
 export const BotCard = styled.div`
   position: relative;
-  background: #ffffff;
+  background: var(--bot-bg);
   border-left: 3px solid #1677ff;
   border-radius: 0 12px 12px 12px;
   padding: 12px 16px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
   display: flex;
   flex-direction: column;
-  width: 100%;
+  width: auto;
   min-width: 0; /* Ensures inner text clips correctly */
   word-break: break-word;
   overflow-wrap: anywhere;
@@ -52,6 +55,7 @@ export const BotHeader = styled.div`
   align-items: center;
   justify-content: space-between;
   margin-bottom: 6px;
+  gap: 16px;
   padding-right: 48px; 
 `;
 
@@ -63,7 +67,7 @@ export const BotTitle = styled.span`
 
 export const BotTimestamp = styled.span`
   font-size: 10px;
-  color: #8c8c8c;
+  color: var(--muted);
   white-space: nowrap;
 `;
 
@@ -74,8 +78,8 @@ export const ActionTriggerWrapper = styled.div`
   display: flex;
   align-items: center;
   gap: 2px;
-  background: #ffffff;
-  border: 1px solid #e8e8e8;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 2px 4px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
@@ -91,7 +95,7 @@ export const IconActionButton = styled.button`
   background: transparent;
   border: none;
   cursor: pointer;
-  color: #8c8c8c;
+  color: var(--muted);
   font-size: 13px;
   display: flex;
   align-items: center;
@@ -104,6 +108,6 @@ export const IconActionButton = styled.button`
 
   &:hover {
     color: #1677ff;
-    background-color: #f5f5f5;
+    background-color: var(--surface-2);
   }
 `;

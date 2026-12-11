@@ -9,15 +9,15 @@ export const Container = styled.div`
   display: flex;
   flex-direction: column;
   width: 100%;
-  background: #ffffff;
+  background: var(--surface);
   border-radius: 12px;
-  border: 1px solid #f0f0f0;
+  border: 1px solid var(--border);
   overflow: hidden;
 `;
 
 export const Header = styled.div`
   padding: 16px 20px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -26,13 +26,13 @@ export const Header = styled.div`
 export const Title = styled.h3`
   font-size: 15px;
   font-weight: 600;
-  color: #1f1f1f;
+  color: var(--text);
   margin: 0;
 `;
 
 export const TabGroup = styled.div`
   display: flex;
-  background-color: #f5f5f5;
+  background-color: var(--surface-2);
   padding: 3px;
   border-radius: 8px;
   gap: 2px;
@@ -40,8 +40,8 @@ export const TabGroup = styled.div`
 
 export const TabButton = styled.button<{ $active: boolean }>`
   border: none;
-  background: ${(props) => (props.$active ? "#ffffff" : "transparent")};
-  color: ${(props) => (props.$active ? "#1f1f1f" : "#8c8c8c")};
+  background: ${(props) => (props.$active ? "var(--surface)" : "transparent")};
+  color: ${(props) => (props.$active ? "var(--text)" : "var(--muted)")};
   font-weight: ${(props) => (props.$active ? "600" : "500")};
   font-size: 13px;
   padding: 6px 12px;
@@ -57,7 +57,7 @@ export const TabButton = styled.button<{ $active: boolean }>`
 
 export const Badge = styled.span<{ $variant?: "secondary" }>`
   background-color: ${(props) =>
-    props.$variant === "secondary" ? "#8c8c8c" : "#ff4d4f"};
+    props.$variant === "secondary" ? "var(--muted)" : "#ff4d4f"};
   color: #ffffff;
   font-size: 11px;
   font-weight: 700;
@@ -83,12 +83,12 @@ export const RequestCard = styled.div`
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  border: 1px solid #f0f0f0;
+  border: 1px solid var(--border);
   border-radius: 8px;
   transition: background-color 0.2s ease;
 
   &:hover {
-    background-color: #fafafa;
+    background-color: var(--surface-2);
   }
 `;
 
@@ -132,12 +132,12 @@ export const UserDetails = styled.div`
 export const Username = styled.span`
   font-size: 14px;
   font-weight: 500;
-  color: #1f1f1f;
+  color: var(--text);
 `;
 
 export const Timestamp = styled.span`
   font-size: 11px;
-  color: #8c8c8c;
+  color: var(--muted);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -172,7 +172,7 @@ export const IconButton = styled.button<{ $variant: "accept" | "decline" }>`
   ${(props) =>
     props.$variant === "decline" &&
     `
-    background-color: #fff1f0;
+    background-color: var(--danger-soft);
     color: #ff4d4f;
     border: 1px solid #ffa39e;
     &:hover:not(:disabled) { background-color: #ffccc7; }
@@ -195,7 +195,7 @@ export const EmptyState = styled.div`
   justify-content: center;
   height: 180px;
   gap: 10px;
-  color: #bfbfbf;
+  color: var(--muted);
   font-size: 13px;
 
   .spinner {

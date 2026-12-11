@@ -1,13 +1,49 @@
+
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 21 21' fill='%231890ff'><path d='M11 15H6l7-14v8h5l-7 14v-8z'/></svg>" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Connect, create and think together with AetherChat. Real-time conversations, group chats and a little help from AetherBot." />
+
+    <link rel="icon" type="image/svg+xml" href="/brand.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+
+    <meta
+      name="description"
+      content="Connect, create and think together with AetherChat. Real-time conversations, group chats and a little help from AetherBot."
+    />
+
     <meta name="theme-color" content="#070a12" />
-    <title>AetherChat ? Good conversations. Great connections.</title>
+
+    <script>
+      (function () {
+        var p = "system";
+
+        try {
+          p = localStorage.getItem("aether-theme") || p;
+        } catch (e) {}
+
+        var t =
+          p === "light" || p === "dark"
+            ? p
+            : matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+
+        document.documentElement.dataset.theme = t;
+        document.documentElement.style.colorScheme = t;
+        document.documentElement.style.backgroundColor =
+          t === "dark" ? "#070a12" : "#f5f7fc";
+      })();
+    </script>
+
+    <title>AetherChat - Good conversations. Great connections.</title>
   </head>
+
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

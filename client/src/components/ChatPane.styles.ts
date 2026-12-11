@@ -1,6 +1,9 @@
-import styled from "styled-components";
+import styled, { keyframes } from "styled-components";
 import { Avatar, Input, Button } from "antd";
 import { CheckOutlined, PushpinFilled, CloseOutlined } from "@ant-design/icons";
+
+const appear = keyframes`from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); }`;
+const bounce = keyframes`0%, 70%, 100% { transform: translateY(0); } 35% { transform: translateY(-3px); }`;
 
 export const StateContainer = styled.div`
   display: flex;
@@ -10,6 +13,8 @@ export const StateContainer = styled.div`
   height: 100%;
   width: 100%;
   padding: 24px;
+  gap: 12px;
+  color: var(--muted);
 `;
 
 export const SystemMessageWrapper = styled.div`
@@ -22,7 +27,7 @@ export const SystemMessageWrapper = styled.div`
 
 export const SystemBadge = styled.span`
   background-color: rgba(255, 255, 255, 0.06);
-  color: #a0a0a0;
+  color: var(--muted);
   font-size: 12px;
   padding: 4px 14px;
   border-radius: 16px;
@@ -44,31 +49,34 @@ export const SecurityAlertBadge = styled.span`
 
 export const PaneContainer = styled.div`
   flex: 1;
-  height: 100vh;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  background: #f7f9fa;
+  background: radial-gradient(ellipse at top right, var(--accent-soft), transparent 44%), var(--surface-2);
   width: 100%;
   min-width: 0;
   overflow-x: hidden; /* Prevents viewport horizontal scrolling */
 
   @media (max-width: 768px) {
-    height: 100dvh;
+    height: 100%;
   }
 `;
 
 export const PaneHeader = styled.div`
-  height: 64px;
-  padding: 0 24px;
-  background: #ffffff;
-  border-bottom: 1px solid #f0f0f0;
+  flex-shrink: 0;
+  height: calc(64px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 24px 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
 
   @media (max-width: 768px) {
-    padding: 0 12px;
-    height: 56px;
+    padding: env(safe-area-inset-top) 12px 0;
+    height: calc(56px + env(safe-area-inset-top));
   }
 `;
 
@@ -92,7 +100,7 @@ export const HeaderTitle = styled.h1`
   font-size: 15px;
   font-weight: 600;
   line-height: 1.2;
-  color: #262626;
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -101,7 +109,7 @@ export const HeaderTitle = styled.h1`
 export const StatusIndicator = styled.span<{ $isOnline: boolean }>`
   font-size: 11px;
   font-weight: ${(props) => (props.$isOnline ? "600" : "400")};
-  color: ${(props) => (props.$isOnline ? "#52c41a" : "#8c8c8c")};
+  color: ${(props) => (props.$isOnline ? "#52c41a" : "var(--muted)")};
 `;
 
 export const StyledAvatar = styled(Avatar)`
@@ -119,7 +127,7 @@ export const BackButtonWrapper = styled.div`
   margin-right: 8px;
   cursor: pointer;
   font-size: 18px;
-  color: #595959;
+  color: var(--muted);
   flex-shrink: 0;
 
   @media (max-width: 768px) {
@@ -130,14 +138,15 @@ export const BackButtonWrapper = styled.div`
 `;
 
 export const PinnedHeaderBanner = styled.div`
-  background: #e6f7ff;
-  border-bottom: 1px solid #91d5ff;
+  flex-shrink: 0;
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--accent);
   padding: 8px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-size: 12px;
-  color: #0050b3;
+  color: var(--accent);
   min-width: 0;
 `;
 
@@ -169,6 +178,10 @@ export const CloseIcon = styled(CloseOutlined)`
 `;
 
 export const MessageTimeline = styled.div`
+  min-height: 0;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  & > * { flex-shrink: 0; }
   flex: 1;
   padding: 20px 24px;
   overflow-y: auto;
@@ -179,6 +192,7 @@ export const MessageTimeline = styled.div`
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
+  @media (prefers-reduced-motion: no-preference) { animation: ${appear} 150ms ease-out; }
 
   @media (max-width: 768px) {
     padding: 12px 10px;
@@ -194,7 +208,7 @@ export const TopSentinel = styled.div`
 export const LoadingIndicator = styled.div`
   text-align: center;
   padding: 6px 0;
-  color: #8c8c8c;
+  color: var(--muted);
   font-size: 12px;
 `;
 
@@ -205,8 +219,8 @@ export const DateSeparatorContainer = styled.div`
 `;
 
 export const DateBadge = styled.span`
-  background: #dfe5e8;
-  color: #4a5568;
+  background: var(--surface-2);
+  color: var(--muted);
   padding: 4px 10px;
   border-radius: 6px;
   font-size: 11px;
@@ -233,11 +247,11 @@ export const ActionButton = styled(Button)`
   border: none;
   background: transparent;
   box-shadow: none;
-  color: #8c8c8c;
+  color: var(--muted);
 
   &:hover {
-    color: #262626;
-    background: #e6f7ff;
+    color: var(--text);
+    background: var(--accent-soft);
     border-radius: 50%;
   }
 `;
@@ -252,6 +266,8 @@ export const BubbleWrapper = styled.div<{ $isMe: boolean }>`
   min-width: 0;
   box-sizing: border-box;
 
+  &:focus-within ${MessageActionWrapper} { opacity: 1; }
+  @media (hover: none) { ${MessageActionWrapper} { opacity: 1; } }
   &:hover ${MessageActionWrapper} {
     opacity: 1;
   }
@@ -263,9 +279,10 @@ export const MessageBubble = styled.div<{
 }>`
   max-width: 75%;
   padding: 10px 14px;
-  border-radius: 12px;
-  background: ${(props) => (props.$isMe ? "#1890ff" : "#ffffff")};
-  color: ${(props) => (props.$isMe ? "#ffffff" : "#000000")};
+  border-radius: ${({ $isMe }) => $isMe ? "15px 15px 5px 15px" : "15px 15px 15px 5px"};
+  background: ${({ $isMe }) => $isMe ? "linear-gradient(145deg, #3159b9, #3657bf)" : "var(--surface)"};
+  border: 1px solid ${({ $isMe }) => $isMe ? "transparent" : "var(--border)"};
+  color: ${(props) => (props.$isMe ? "var(--on-accent)" : "var(--text)")};
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   display: flex;
   flex-direction: column;
@@ -309,7 +326,8 @@ export const QuotedReplyBox = styled.div<{ $isMe?: boolean }>`
 export const QuotedUser = styled.span`
   font-size: 11px;
   font-weight: 700;
-  color: #25d366;
+  color: inherit;
+  opacity: .9;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -319,7 +337,7 @@ export const QuotedUser = styled.span`
 /* FIXED: Replaced white-space: nowrap with a 2-line WebKit clamp */
 export const QuotedText = styled.div`
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.88);
+  color: inherit;
   line-height: 1.35;
   max-width: 100%;
   display: -webkit-box;
@@ -342,7 +360,8 @@ export const QuotedText = styled.div`
 export const SenderName = styled.span`
   font-size: 11px;
   font-weight: 600;
-  color: #8c8c8c;
+  color: inherit;
+  opacity: .85;
   margin-bottom: 4px;
 `;
 
@@ -364,8 +383,8 @@ export const ReactionsContainer = styled.div<{ $isMe: boolean }>`
 `;
 
 export const ReactionBadge = styled.span<{ $hasReacted?: boolean }>`
-  background: #ffffff;
-  border: 1px solid ${(props) => (props.$hasReacted ? "#1890ff" : "#e8e8e8")};
+  background: var(--surface);
+  border: 1px solid ${(props) => (props.$hasReacted ? "#1890ff" : "var(--border)")};
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.12);
   border-radius: 12px;
   padding: 1px 6px;
@@ -374,7 +393,7 @@ export const ReactionBadge = styled.span<{ $hasReacted?: boolean }>`
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  color: #262626;
+  color: var(--text);
 
   &:hover {
     transform: scale(1.08);
@@ -400,10 +419,17 @@ export const EditedTag = styled.span`
 `;
 
 export const FailedTick = styled.span`
-  color: #ff4d4f;
-  font-size: 10px;
-  font-weight: bold;
+  color: inherit;
+  font-size: 11px;
   margin-left: 6px;
+  button {
+    color: inherit;
+    background: transparent;
+    border: 0;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.6; cursor: default; }
 `;
 
 export const SingleTick = styled(CheckOutlined)`
@@ -428,10 +454,11 @@ export const DoubleTick = styled(CheckOutlined)<{
 `;
 
 export const TypingBanner = styled.div`
+  flex-shrink: 0;
   padding: 0 24px 6px 24px;
   height: 20px;
   font-style: italic;
-  color: #8c8c8c;
+  color: var(--muted);
   font-size: 12px;
 
   @media (max-width: 768px) {
@@ -440,9 +467,38 @@ export const TypingBanner = styled.div`
   }
 `;
 
+export const BotActivityBubble = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+
+  > div {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 105px;
+    padding: 7px 11px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 13px 13px 13px 4px;
+  }
+
+  .bot-dots { display: inline-flex; gap: 3px; }
+  i { width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ${appear} 150ms ease-out;
+    i { animation: ${bounce} 1.2s ease-in-out infinite; }
+    i:nth-child(2) { animation-delay: 120ms; }
+    i:nth-child(3) { animation-delay: 240ms; }
+  }
+`;
+
 export const ContextBanner = styled.div`
-  background: #f5f5f5;
-  border-top: 1px solid #e8e8e8;
+  flex-shrink: 0;
+  background: var(--surface-2);
+  border-top: 1px solid var(--border);
   padding: 8px 24px;
   display: flex;
   align-items: center;
@@ -478,7 +534,7 @@ export const ContextTitle = styled.span`
 `;
 
 export const ContextSubtext = styled.div`
-  color: #595959;
+  color: var(--muted);
   font-size: 12px;
   line-height: 1.35;
   max-width: 100%;
@@ -493,20 +549,23 @@ export const ContextSubtext = styled.div`
 `;
 
 export const InputFooter = styled.div`
-  padding: 14px 24px;
-  background: #ffffff;
-  border-top: 1px solid #f0f0f0;
+  flex-shrink: 0;
+  padding: 14px 24px max(14px, env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--border);
   display: flex;
   gap: 10px;
   align-items: center;
 
   @media (max-width: 768px) {
-    padding: 10px 12px;
+    padding: 10px 12px max(10px, env(safe-area-inset-bottom));
     gap: 8px;
   }
 `;
 
 export const StyledTextArea = styled(Input.TextArea)`
+  min-width: 0;
+  &::placeholder { color: var(--muted); }
   resize: none;
   border-radius: 8px;
   padding: 8px 12px;
@@ -536,7 +595,7 @@ export const EmojiButton = styled.button`
   padding: 2px 4px;
 
   &:hover {
-    background: #f0f0f0;
+    background: var(--surface-2);
   }
 `;
 
@@ -555,7 +614,7 @@ export const DrawerUsername = styled.h2`
 `;
 
 export const DrawerEmail = styled.div`
-  color: #8c8c8c;
+  color: var(--muted);
   font-size: 13px;
   margin-bottom: 8px;
 `;
@@ -567,7 +626,7 @@ export const DrawerSectionContainer = styled.div`
 `;
 
 export const DrawerSectionTitle = styled.h4`
-  color: #8c8c8c;
+  color: var(--muted);
   margin-bottom: 4px;
 `;
 
@@ -576,7 +635,7 @@ export const DrawerBioText = styled.p`
 `;
 
 export const DrawerLinksSectionTitle = styled.h4`
-  color: #8c8c8c;
+  color: var(--muted);
   margin-bottom: 8px;
 `;
 
@@ -587,7 +646,7 @@ export const DrawerLinksContainer = styled.div`
 `;
 
 export const DrawerEmptyLinksText = styled.span`
-  color: #bfbfbf;
+  color: var(--muted);
   font-size: 13px;
 `;
 
@@ -602,8 +661,8 @@ export const MentionDropdown = styled.div`
   width: 220px;
   max-height: 200px;
   overflow-y: auto;
-  background: #ffffff;
-  border: 1px solid #f0f0f0;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
   margin-bottom: 8px;
@@ -618,11 +677,11 @@ export const MentionHeader = styled.div`
   padding: 6px 12px;
   font-size: 11px;
   font-weight: 600;
-  color: #8c8c8c;
+  color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  border-bottom: 1px solid #f0f0f0;
-  background: #fafafa;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
   border-top-left-radius: 8px;
   border-top-right-radius: 8px;
 `;
@@ -634,11 +693,11 @@ export const MentionItem = styled.div`
   align-items: center;
   gap: 10px;
   font-size: 14px;
-  color: #262626;
+  color: var(--text);
   transition: background 0.15s ease-in-out;
 
   &:hover {
-    background: #f5f5f5;
+    background: var(--surface-2);
   }
 
   &:last-child {
@@ -664,6 +723,6 @@ export const PreviewText = styled.div`
   text-overflow: ellipsis;
   max-width: 100%;
   font-size: 12px;
-  color: #595959;
+  color: var(--muted);
   display: block;
 `;

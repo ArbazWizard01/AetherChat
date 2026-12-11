@@ -44,7 +44,28 @@ export const searchUsers = async (req: AuthenticatedRequest, res: Response) => {
       take: 10,
     });
 
-    return res.json({ users });
+    const ids = users.map(user => user.id);
+    const [connected, pending] = await Promise.all([
+      prisma.conversationMember.findMany({
+        where: { userId: { in: ids }, conversation: { isGroup: false, members: { some: { userId: currentUserId } } } },
+        select: { userId: true },
+      }),
+      prisma.contactRequest.findMany({
+        where: { status: "PENDING", OR: [
+          { senderId: currentUserId, receiverId: { in: ids } },
+          { receiverId: currentUserId, senderId: { in: ids } },
+        ] },
+        select: { senderId: true, receiverId: true },
+      }),
+    ]);
+    const friends = new Set(connected.map(member => member.userId));
+    return res.json({ users: users.map(user => ({
+      ...user,
+      relationshipStatus: friends.has(user.id) ? "friends"
+        : pending.some(request => request.receiverId === user.id) ? "pending_sent"
+        : pending.some(request => request.senderId === user.id) ? "pending_received"
+        : undefined,
+    })) });
   } catch (error) {
     console.error("Error searching users:", error);
     return res.status(500).json({ error: "Failed to search users." });
@@ -66,35 +87,32 @@ export const sendRequest = async (req: AuthenticatedRequest, res: Response) => {
     }
 
     const botId = await getOrSeedAetherBot();
+    const pair = [String(senderId), String(receiverId)].sort().join(":");
 
     if (String(receiverId) === botId) {
-      let conversation = await prisma.conversation.findFirst({
-        where: {
-          isGroup: false,
-          AND: [
-            { members: { some: { userId: String(senderId) } } },
-            { members: { some: { userId: botId } } },
-          ],
-        },
-      });
-
-      // If no room exists, create a direct conversation instantly
-      if (!conversation) {
-        conversation = await prisma.$transaction(async (tx) => {
-          const newConv = await tx.conversation.create({
-            data: { isGroup: false },
-          });
-
-          await tx.conversationMember.createMany({
-            data: [
-              { userId: String(senderId), conversationId: newConv.id },
-              { userId: botId, conversationId: newConv.id },
+      const conversation = await prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${pair}, 0))::text`;
+        const existing = await tx.conversation.findFirst({
+          where: {
+            isGroup: false,
+            AND: [
+              { members: { some: { userId: String(senderId) } } },
+              { members: { some: { userId: botId } } },
             ],
-          });
-
-          return newConv;
+          },
         });
-      }
+        if (existing) return existing;
+        const newConv = await tx.conversation.create({ data: { isGroup: false } });
+        await tx.conversationMember.createMany({
+          data: [
+            { userId: String(senderId), conversationId: newConv.id },
+            { userId: botId, conversationId: newConv.id },
+          ],
+        });
+
+        await publish({ type: "CONVERSATIONS_CHANGED", conversationId: newConv.id }, tx);
+        return newConv;
+      });
 
       return res.status(200).json({
         message: "AetherBot added successfully!",
@@ -103,7 +121,6 @@ export const sendRequest = async (req: AuthenticatedRequest, res: Response) => {
       });
     }
     const request = await prisma.$transaction(async tx => {
-    const pair = [String(senderId), String(receiverId)].sort().join(":");
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${pair}, 0))::text`;
     const existingChat = await tx.conversation.findFirst({ where: { isGroup: false, AND: [{ members: { some: { userId: String(senderId) } } }, { members: { some: { userId: String(receiverId) } } }] } });
     if (existingChat) return null;
@@ -244,6 +261,10 @@ export const respondToRequest = async (
 
     if (action === "ACCEPT") {
       const result = await prisma.$transaction(async (tx) => {
+        const claimed = await tx.contactRequest.deleteMany({
+          where: { id: contactReq.id, receiverId: currentUserId, status: "PENDING" },
+        });
+        if (!claimed.count) return null;
         const newConversation = await tx.conversation.create({
           data: { isGroup: false },
         });
@@ -261,15 +282,12 @@ export const respondToRequest = async (
           ],
         });
 
-        await tx.contactRequest.delete({
-          where: { id: String(requestId) },
-        });
-
         await publish({ type: "FRIEND_REQUEST_ACCEPTED", userIds: [contactReq.senderId, contactReq.receiverId], receiverId: contactReq.receiverId, requestId }, tx);
         await publish({ type: "CONVERSATIONS_CHANGED", conversationId: newConversation.id }, tx);
         return newConversation;
       });
 
+      if (!result) return res.status(409).json({ error: "This request has already been handled." });
       return res.status(200).json({
         message: "Request accepted and conversation created!",
         conversationId: result.id,

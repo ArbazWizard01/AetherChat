@@ -1,6 +1,8 @@
+import { BotAvatar } from "./BotAvatar";
 import { API_BASE_URL } from "../config/api";
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
+import { message } from "antd";
 import {
   Search,
   X,
@@ -46,65 +48,49 @@ export interface SearchedUser {
 interface SearchUserModalProps {
   isOpen: boolean;
   onClose: () => void;
-  currentUserId?: string;
+  onContactAdded: () => void;
 }
 
 export const SearchUserModal: React.FC<SearchUserModalProps> = ({
   isOpen,
   onClose,
-  currentUserId,
+  onContactAdded,
 }) => {
   const [query, setQuery] = useState("");
   const [users, setUsers] = useState<SearchedUser[]>([]);
   const [loading, setLoading] = useState(false);
   const [sendingIds, setSendingIds] = useState<Record<string, boolean>>({});
-  const [sentIds, setSentIds] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
-
-  const handleSearch = useCallback(
-    async (searchQuery: string) => {
-      if (!searchQuery.trim()) {
-        setUsers([]);
-        setLoading(false);
-        return;
-      }
-
-      setLoading(true);
-      setError(null);
-
-      try {
-        const response = await axios.get(
-          `${API_BASE_URL}/contacts/search?query=${encodeURIComponent(
-            searchQuery.trim(),
-          )}`,
-          { withCredentials: true },
-        );
-
-        const searchResults: SearchedUser[] =
-          response.data?.users || response.data || [];
-
-        const filtered = searchResults.filter((u) => u.id !== currentUserId);
-        setUsers(filtered);
-      } catch (err: any) {
-        setError(err.response?.data?.error || "Failed to search users.");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [currentUserId],
-  );
-
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [searchVersion, setSearchVersion] = useState(0);
   useEffect(() => {
-    const timer = setTimeout(() => {
-      if (query.trim()) {
-        handleSearch(query);
-      } else {
-        setUsers([]);
+    if (!isOpen || !query.trim()) {
+      setUsers([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setLoading(true);
+    setError(null);
+    const timer = setTimeout(async () => {
+      try {
+        const response = await axios.get<{ users: SearchedUser[] }>(
+          `${API_BASE_URL}/contacts/search`,
+          { params: { query: query.trim() }, signal: controller.signal },
+        );
+        if (!controller.signal.aborted) setUsers(response.data.users);
+      } catch {
+        if (!controller.signal.aborted) setError("Failed to search users.");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
       }
     }, 300);
-
-    return () => clearTimeout(timer);
-  }, [query, handleSearch]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isOpen, query, searchVersion]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -118,15 +104,23 @@ export const SearchUserModal: React.FC<SearchUserModalProps> = ({
     setSendingIds((prev) => ({ ...prev, [targetUserId]: true }));
 
     try {
-      await axios.post(
+      const { data } = await axios.post<{ conversationId?: string }>(
         `${API_BASE_URL}/contacts/requests/send`,
         { receiverId: targetUserId },
         { withCredentials: true },
       );
 
-      setSentIds((prev) => ({ ...prev, [targetUserId]: true }));
-    } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to send contact request.");
+      setSearchVersion(version => version + 1);
+      if (data.conversationId) {
+        onContactAdded();
+        onClose();
+        message.success({ key: `contact-${targetUserId}`, content: "AetherBot is ready to chat." });
+      } else {
+        message.success({ key: `contact-${targetUserId}`, content: "Contact request sent." });
+      }
+    } catch (err) {
+      message.error({ key: `contact-${targetUserId}`, content:
+        (axios.isAxiosError(err) && err.response?.data?.error) || "Failed to send contact request." });
     } finally {
       setSendingIds((prev) => ({ ...prev, [targetUserId]: false }));
     }
@@ -139,7 +133,7 @@ export const SearchUserModal: React.FC<SearchUserModalProps> = ({
       <ModalContainer onClick={(e) => e.stopPropagation()}>
         <ModalHeader>
           <ModalTitle>Add New Contact</ModalTitle>
-          <CloseButton onClick={onClose}>
+          <CloseButton type="button" aria-label="Close contact search" onClick={onClose}>
             <X size={20} />
           </CloseButton>
         </ModalHeader>
@@ -149,13 +143,18 @@ export const SearchUserModal: React.FC<SearchUserModalProps> = ({
             <Search size={18} />
             <SearchInput
               type="text"
+              ref={searchInput}
+              aria-label="Search by username or email"
               placeholder="Search by username or email address..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               autoFocus
             />
             {query && (
-              <ClearSearchButton onClick={() => setQuery("")}>
+              <ClearSearchButton type="button" aria-label="Clear search" onClick={() => {
+                setQuery("");
+                searchInput.current?.focus();
+              }}>
                 <X size={16} />
               </ClearSearchButton>
             )}
@@ -173,9 +172,7 @@ export const SearchUserModal: React.FC<SearchUserModalProps> = ({
           ) : users.length > 0 ? (
             <UserList>
               {users.map((user) => {
-                const isRequestSent =
-                  sentIds[user.id] ||
-                  user.relationshipStatus === "pending_sent";
+                const isRequestSent = user.relationshipStatus === "pending_sent";
                 const isAlreadyFriend = user.relationshipStatus === "friends";
                 const isPendingReceived =
                   user.relationshipStatus === "pending_received";
@@ -185,7 +182,7 @@ export const SearchUserModal: React.FC<SearchUserModalProps> = ({
                   <UserCard key={user.id}>
                     <UserInfo>
                       <AvatarWrapper>
-                        {user.avatarUrl ? (
+                        {user.username === "AetherBot" ? <BotAvatar size={40} /> : user.avatarUrl ? (
                           <AvatarImage
                             src={user.avatarUrl}
                             alt={user.username}

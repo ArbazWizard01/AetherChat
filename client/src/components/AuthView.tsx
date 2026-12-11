@@ -1,6 +1,9 @@
+import { BrandLogo } from "./BrandLogo";
+import { ThemeSwitcher } from "./ThemeSwitcher";
 import React, { useState } from "react";
 import { Input, Button, Tabs, Typography, message } from "antd";
-import { UserOutlined, LockOutlined, MailOutlined } from "@ant-design/icons";
+import { UserOutlined, LockOutlined, MailOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext.js";
 import { API_BASE_URL } from "../config/api.js";
@@ -16,14 +19,17 @@ import {
 
 const { Text } = Typography;
 type AuthMode = "login" | "register";
+type Credentials = { identifier?: string; username?: string; email?: string; password: string };
 
 export const AuthView: React.FC<{ initialMode?: AuthMode }> = ({ initialMode = "login" }) => {
   const { login } = useAuth();
-  const [activeTab, setActiveTab] = useState<AuthMode>(initialMode);
+  const navigate = useNavigate();
+  const activeTab = initialMode;
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [form] = StyledForm.useForm();
 
-  const handleSubmit = async (values: any) => {
+  const handleSubmit = async (values: Credentials) => {
     setLoading(true);
     try {
       const endpoint =
@@ -41,17 +47,15 @@ export const AuthView: React.FC<{ initialMode?: AuthMode }> = ({ initialMode = "
       const response = await axios.post(`${API_BASE_URL}${endpoint}`, payload);
 
       if (activeTab === "login") {
-        message.success("Welcome back to AetherChat!");
+        message.success({ key: "auth", content: "Welcome back to AetherChat." });
         login(response.data.token, response.data.user);
       } else {
-        message.success("Registration successful! Sign in to continue.");
-        setActiveTab("login");
-        form.resetFields();
+        message.success({ key: "auth", content: "Account created. Sign in to continue." });
+        navigate("/login");
       }
-    } catch (error: any) {
-      const errorMsg =
-        error.response?.data?.error || "An unexpected server error occurred.";
-      message.error(errorMsg);
+    } catch (error) {
+      message.error({ key: "auth", content:
+        (axios.isAxiosError(error) && error.response?.data?.error) || "Unable to connect. Try again shortly." });
     } finally {
       setLoading(false);
     }
@@ -60,17 +64,16 @@ export const AuthView: React.FC<{ initialMode?: AuthMode }> = ({ initialMode = "
   return (
     <CenteredContainer>
       <StyledCard>
+        <div className="auth-theme"><ThemeSwitcher /></div>
         <HeaderContainer>
-          <BrandTitle level={2}>AetherChat</BrandTitle>
-          <Text type="secondary">Secure, real-time decentralized threads</Text>
+          <BrandLogo size={34} />
+          <BrandTitle level={1}>{activeTab === "login" ? "Welcome back" : "Create your account"}</BrandTitle>
+          <Text type="secondary">{activeTab === "login" ? "Sign in to pick up your conversations." : "Start chatting with friends and groups."}</Text>
         </HeaderContainer>
 
         <Tabs
           activeKey={activeTab}
-          onChange={(key) => {
-            setActiveTab(key as AuthMode);
-            form.resetFields();
-          }}
+          onChange={key => navigate(key === "register" ? "/register" : "/login")}
           centered
           items={[
             { label: "Sign In", key: "login" },
@@ -78,20 +81,21 @@ export const AuthView: React.FC<{ initialMode?: AuthMode }> = ({ initialMode = "
           ]}
         />
 
-        <StyledForm form={form} layout="vertical" onFinish={handleSubmit}>
+        <StyledForm form={form} layout="vertical" onFinish={values => void handleSubmit(values as Credentials)} disabled={loading} requiredMark={false}>
           {activeTab === "login" ? (
             <StyledForm.Item
               name="identifier"
+              label="Username or email"
               rules={[
                 {
                   required: true,
-                  message: "Please enter your username or email!",
+                  message: "Enter your username or email.",
                 },
               ]}
             >
               <Input
                 prefix={<UserOutlined />}
-                placeholder="Username or Email"
+                autoComplete="username"
                 size="large"
               />
             </StyledForm.Item>
@@ -99,30 +103,33 @@ export const AuthView: React.FC<{ initialMode?: AuthMode }> = ({ initialMode = "
             <>
               <StyledForm.Item
                 name="username"
+                label="Username"
                 rules={[
-                  { required: true, message: "Please input your username!" },
+                  { required: true, whitespace: true, message: "Enter a username." },
                 ]}
               >
                 <Input
                   prefix={<UserOutlined />}
-                  placeholder="Username"
+                  autoComplete="username"
                   size="large"
                 />
               </StyledForm.Item>
 
               <StyledForm.Item
                 name="email"
+                label="Email address"
                 rules={[
-                  { required: true, message: "Please input your email!" },
+                  { required: true, message: "Enter your email address." },
                   {
                     type: "email",
-                    message: "Please enter a valid email address!",
+                    message: "Enter a valid email address.",
                   },
                 ]}
               >
                 <Input
                   prefix={<MailOutlined />}
-                  placeholder="Email address"
+                  autoComplete="email"
+                  inputMode="email"
                   size="large"
                 />
               </StyledForm.Item>
@@ -131,11 +138,18 @@ export const AuthView: React.FC<{ initialMode?: AuthMode }> = ({ initialMode = "
 
           <StyledForm.Item
             name="password"
-            rules={[{ required: true, message: "Please input your password!" }]}
+            label="Password"
+            rules={[{ required: true, message: "Enter your password." }]}
           >
-            <Input.Password
+            <Input
+              type={showPassword ? "text" : "password"}
               prefix={<LockOutlined />}
-              placeholder="Password"
+              autoComplete={activeTab === "login" ? "current-password" : "new-password"}
+              suffix={<Button type="text" htmlType="button" size="small"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                icon={showPassword ? <EyeInvisibleOutlined /> : <EyeOutlined />}
+                onClick={() => setShowPassword(value => !value)}
+              />}
               size="large"
             />
           </StyledForm.Item>
@@ -148,24 +162,13 @@ export const AuthView: React.FC<{ initialMode?: AuthMode }> = ({ initialMode = "
               block
               loading={loading}
             >
-              {activeTab === "login" ? "Log In" : "Register Now"}
+              {activeTab === "login" ? "Sign in" : "Create account"}
             </Button>
           </StyledForm.Item>
         </StyledForm>
 
         <FormFooter>
-          <Text type="secondary">
-            {activeTab === "login"
-              ? "New to the platform?"
-              : "Already possess an identity?"}{" "}
-            <a
-              onClick={() =>
-                setActiveTab(activeTab === "login" ? "register" : "login")
-              }
-            >
-              {activeTab === "login" ? "Create an account" : "Sign in instead"}
-            </a>
-          </Text>
+          <Link to="/">Back to AetherChat home</Link>
         </FormFooter>
       </StyledCard>
     </CenteredContainer>
